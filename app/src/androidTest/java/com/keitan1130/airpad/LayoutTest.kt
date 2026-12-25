@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import com.keitan1130.airpad.feature.settings.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -36,7 +38,8 @@ class LayoutTest {
         val connection = Connection(R.string.connected, active = Host("test", "Test"), registered = true)
         compose.setContent {
             AirPadTheme {
-                Box(if (wide.value) Modifier.height(220.dp) else Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalPreferences provides Preferences(
+                    mapOf(Option.Orientation to if (wide.value) 2 else 1))) {
                     RemoteScreen(model, connection, false, {}, false, {}, {})
                 }
             }
@@ -73,7 +76,9 @@ class LayoutTest {
         val connection = Connection(R.string.connected, active = Host("test", "Test"))
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
-            AirPadTheme { RemoteScreen(model, connection, false, {}, false, {}, {}) }
+            CompositionLocalProvider(LocalPreferences provides Preferences(mapOf(Option.Orientation to 1))) {
+                AirPadTheme { RemoteScreen(model, connection, false, {}, false, {}, {}) }
+            }
         }
         tool(R.string.media).performClick()
         val keys = compose.onNodeWithTag(Panel.MEDIA.name)
@@ -95,6 +100,50 @@ class LayoutTest {
         assertEquals(resized, keys.fetchSemanticsNode().boundsInRoot.height, 1f)
     }
 
+    @Test fun preferencesRoundTripAndRejectBadValues() {
+        val original = Preferences(Option.entries.associateWith { it.max }, listOf(Panel.MEDIA, Panel.KEYBOARD))
+        assertEquals(original, Preferences.decode(original.encode()))
+        val invalid = org.json.JSONObject(original.encode()).put("KeyHeight", -20)
+        assertThrows(IllegalArgumentException::class.java) { Preferences.decode(invalid.toString()) }
+        assertThrows(IllegalArgumentException::class.java) { Preferences.panels("MEDIA,MEDIA") }
+    }
+
+    @Test fun hostSettingsAndLayoutAreIndependent() {
+        val app = compose.activity.application
+        val model = RemoteViewModel(app)
+        val initial = model.preferences.value
+        val host = "test-host-layout"
+        try {
+            model.useHost(host)
+            model.update(Option.Layout, 1 - initial[Option.Layout])
+            val saved = PanelState().select(Panel.MEDIA).togglePad()
+            model.savePanel(saved)
+            val next = RemoteViewModel(app)
+            assertEquals(initial[Option.Layout], next.preferences.value[Option.Layout])
+            assertEquals(saved, next.useHost(host))
+            assertNotEquals(initial[Option.Layout], next.preferences.value[Option.Layout])
+            next.useHost(null)
+            assertEquals(initial[Option.Layout], next.preferences.value[Option.Layout])
+        } finally {
+            val display = app.getSharedPreferences("display", 0)
+            val editor = display.edit()
+            display.all.keys.filter { it.startsWith("$host.") }.forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
+
+    @Test fun settingsOpenAndCloseWithoutChangingPanel() {
+        val model = RemoteViewModel(compose.activity.application)
+        compose.setContent {
+            AirPadTheme { RemoteScreen(model, Connection(), false, {}, false, {}, {}) }
+        }
+        tool(R.string.keyboard).performClick()
+        item(R.string.settings)
+        compose.onNodeWithText(compose.activity.getString(R.string.order)).performScrollTo().performClick()
+        tool(R.string.back).performClick()
+        compose.onNodeWithTag(Panel.KEYBOARD.name).assertIsDisplayed()
+    }
+
     @Test fun englishAndJapaneseControlNames() {
         val context = compose.activity
         fun label(locale: java.util.Locale): String {
@@ -111,7 +160,9 @@ class LayoutTest {
         val connection = Connection(R.string.connected, active = Host("test", "Test"))
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
-            AirPadTheme { RemoteScreen(model, connection, false, {}, false, {}, {}) }
+            CompositionLocalProvider(LocalPreferences provides Preferences(mapOf(Option.Orientation to 1))) {
+                AirPadTheme { RemoteScreen(model, connection, false, {}, false, {}, {}) }
+            }
         }
         tool(R.string.keyboard).performClick()
         item(R.string.lock)

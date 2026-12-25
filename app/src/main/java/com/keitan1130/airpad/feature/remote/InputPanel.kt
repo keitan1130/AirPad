@@ -1,12 +1,24 @@
 package com.keitan1130.airpad.feature.remote
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import com.keitan1130.airpad.feature.settings.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
@@ -30,23 +42,39 @@ fun InputPanel(
     modifier: Modifier,
     panel: Panel,
     enabled: Boolean,
-    send: (KeyStroke) -> Unit,
+    sendStroke: (KeyStroke) -> Unit,
     media: (MediaKey) -> Unit
 ) {
     BoxWithConstraints(modifier) {
-        val columns = keyColumns(maxWidth)
+        val prefs = LocalPreferences.current
+        val gap = prefs[Option.KeyGap].dp
+        val view = LocalView.current
+        val send: (KeyStroke) -> Unit = {
+            if (prefs.on(Option.Haptic)) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            sendStroke(it)
+        }
+        val columns = keyColumns(maxWidth, gap)
+        var numbers by rememberSaveable { mutableStateOf(false) }
+        val pitch = (maxWidth + gap) / 10
         var extra by rememberSaveable { mutableStateOf(false) }
+        var sticky by remember(enabled) { mutableIntStateOf(0) }
         var mods by remember(enabled) { mutableIntStateOf(0) }
         var keypad by rememberSaveable { mutableStateOf(true) }
-        var command by rememberSaveable { mutableStateOf(false) }
-        val count = panelRows(panel, columns)
-        val height = ((maxHeight + 3.dp) / count - 3.dp).coerceAtLeast(48.dp)
+        var command by rememberSaveable(prefs[Option.Os]) { mutableStateOf(prefs[Option.Os] == 1) }
+        val functionColumns = when {
+            columns >= 6 -> 6
+            columns >= 4 -> 4
+            else -> 3
+        }
+        val count = if (panel == Panel.KEYBOARD && extra) 6 + 12 / functionColumns
+            else panelRows(panel, columns)
+        val height = ((maxHeight + gap) / count - gap).coerceAtLeast(48.dp)
         val press: (KeyStroke) -> Unit = {
             send(it.copy(modifiers = it.modifiers or mods))
-            mods = 0
+            mods = sticky
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            verticalArrangement = Arrangement.spacedBy(gap)) {
             when (panel) {
                 Panel.MEDIA -> {
                     val icons = listOf(R.drawable.ic_skip_previous, R.drawable.ic_play_pause,
@@ -73,7 +101,9 @@ fun InputPanel(
                         R.string.end_show, R.string.blackout, R.string.next)
                     else listOf(R.string.select_all, R.string.copy_key, R.string.paste_key,
                         R.string.undo_key, R.string.command)
-                    icons.indices.chunked(if (count == 1) 5 else 3).forEach { row ->
+                    (if (count == 1) listOf(icons.indices.toList())
+                    else if (slides) listOf(listOf(0, 4), listOf(1, 2, 3))
+                    else listOf(listOf(0, 1, 2), listOf(3, 4))).forEach { row ->
                         KeyRow(height) {
                             row.forEach { index ->
                                 val toggle = !slides && index == 4
@@ -95,8 +125,7 @@ fun InputPanel(
                         KeyRow(height) {
                             for (symbol in row) {
                                 when (symbol) {
-                                    '⌫' -> SymbolButton(R.drawable.ic_backspace, R.string.backspace,
-                                        Modifier.weight(1f).fillMaxHeight(), enabled = enabled) { send(KeyStroke(42)) }
+                                    '⌫' -> Backspace(enabled) { send(KeyStroke(42)) }
                                     'D' -> SymbolButton(R.drawable.ic_delete, R.string.delete_key,
                                         Modifier.weight(1f).fillMaxHeight(), enabled = enabled) { send(KeyStroke(76)) }
                                     '↵' -> SymbolButton(R.drawable.ic_keyboard_return, R.string.enter,
@@ -125,16 +154,26 @@ fun InputPanel(
                         icons.forEachIndexed { i, icon ->
                             val mask = 1 shl i
                             SymbolButton(icon, labels[i], Modifier.weight(1f).fillMaxHeight(), active = mods and mask != 0,
-                                enabled = enabled) { mods = mods xor mask }
+                                enabled = enabled,
+                                detail = if (sticky and mask != 0) stringResource(R.string.modifier_locked) else null,
+                                hold = {
+                                    sticky = sticky xor mask
+                                    mods = (mods and mask.inv()) or sticky
+                                }) {
+                                sticky = sticky and mask.inv()
+                                mods = mods xor mask
+                            }
                         }
                         SymbolButton(if (extra) R.drawable.ic_abc else R.drawable.ic_keyboard_alt,
                             if (extra) R.string.letters else R.string.more_keys, Modifier.weight(1f).fillMaxHeight()) {
+                            sticky = 0
                             mods = 0
+                            numbers = false
                             extra = !extra
                         }
                     }
                     if (extra) {
-                        (1..12).chunked(columns).forEach { row ->
+                        (1..12).chunked(functionColumns).forEach { row ->
                             KeyRow(height) {
                                 row.forEach { n -> CharacterKey("F$n", enabled) { press(KeyStroke(57 + n)) } }
                             }
@@ -152,14 +191,44 @@ fun InputPanel(
                         val keys = listOf("Esc" to 41, "Tab" to 43, "Del" to 76, "Home" to 74, "End" to 77,
                             androidx.compose.ui.res.stringResource(R.string.convert) to 138,
                             androidx.compose.ui.res.stringResource(R.string.nonconvert) to 139)
-                        keys.chunked(columns.coerceAtMost(5)).forEach { row ->
+                        listOf(keys.take(3), keys.drop(3).take(2), keys.takeLast(2)).forEach { row ->
                             KeyRow(height) {
                                 row.forEach { (name, code) -> CharacterKey(name, enabled) { press(KeyStroke(code)) } }
                             }
                         }
-                    } else {
-                        "qwertyuiopasdfghjklzxcvbnm".chunked(columns).forEach { row ->
+                    } else if (numbers) {
+                        val jis = prefs[Option.Layout] == 0
+                        val shifted = mods and 2 != 0
+                        val digitLabels = when {
+                            !shifted -> "1234567890"
+                            jis -> "!\"#$%&'()0"
+                            else -> "!@#$%^&*()"
+                        }
+                        KeyRow(height) {
+                            digitLabels.forEachIndexed { i, symbol ->
+                                CharacterKey(symbol.toString(), enabled) {
+                                    press(KeyStroke.digit((i + 1) % 10, false))
+                                }
+                            }
+                        }
+                        val symbols = when {
+                            jis && shifted -> "=~|`{+*}<>?_"
+                            jis -> "-^¥@[;:],./\\"
+                            shifted -> "_+{}|:\"~<>?"
+                            else -> "-=[]\\;'`,./"
+                        }
+                        val codes = if (jis) listOf(45,46,137,47,48,51,52,50,54,55,56,135)
+                            else listOf(45,46,47,48,49,51,52,53,54,55,56)
+                        codes.indices.chunked(6).forEach { row ->
                             KeyRow(height) {
+                                row.forEach { i ->
+                                    CharacterKey(symbols[i].toString(), enabled) { press(KeyStroke(codes[i])) }
+                                }
+                            }
+                        }
+                    } else {
+                        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEach { row ->
+                            KeyRow(height, pitch * (10 - row.length) / 2) {
                                 row.forEach { key ->
                                     CharacterKey(key.uppercase(), enabled) { press(KeyStroke.letter(key)) }
                                 }
@@ -167,10 +236,18 @@ fun InputPanel(
                         }
                     }
                     KeyRow(height) {
+                        SymbolButton(if (numbers) R.drawable.ic_abc else R.drawable.ic_numbers,
+                            if (numbers) R.string.letters else R.string.symbol_keys,
+                            Modifier.weight(1f).fillMaxHeight()) {
+                            numbers = !numbers
+                            extra = false
+                            sticky = 0
+                            mods = 0
+                        }
                         SymbolButton(R.drawable.ic_space_bar, R.string.space, Modifier.weight(2f).fillMaxHeight(), enabled = enabled) { press(KeyStroke(44)) }
                         SymbolButton(R.drawable.ic_keyboard_return, R.string.enter, Modifier.weight(1f).fillMaxHeight(), enabled = enabled,
                             accent = true) { press(KeyStroke(40)) }
-                        SymbolButton(R.drawable.ic_backspace, R.string.backspace, Modifier.weight(1f).fillMaxHeight(), enabled = enabled) { press(KeyStroke(42)) }
+                        Backspace(enabled) { press(KeyStroke(42)) }
                     }
                 }
             }
@@ -179,8 +256,36 @@ fun InputPanel(
 }
 
 @Composable
-private fun KeyRow(height: Dp, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(3.dp), content = content)
+private fun RowScope.Backspace(enabled: Boolean, press: () -> Unit) {
+    val modifier = Modifier.weight(1f).fillMaxHeight()
+    if (!LocalPreferences.current.on(Option.Repeat)) {
+        SymbolButton(R.drawable.ic_backspace, R.string.backspace, modifier, enabled = enabled, onClick = press)
+        return
+    }
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    val send by rememberUpdatedState(press)
+    var repeated by remember { mutableStateOf(false) }
+    LaunchedEffect(down, enabled) {
+        if (down && enabled) {
+            repeated = false
+            delay(450)
+            repeated = true
+            while (true) {
+                send()
+                delay(80)
+            }
+        }
+    }
+    IconButton(onClick = { if (!repeated) press() }, modifier = modifier, enabled = enabled,
+        interactionSource = source) {
+        Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.backspace))
+    }
+}
+
+@Composable
+private fun KeyRow(height: Dp, inset: Dp = 0.dp, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(height), horizontalArrangement = Arrangement.spacedBy(LocalPreferences.current[Option.KeyGap].dp), content = content)
 }
 
 
@@ -194,7 +299,9 @@ private fun RowScope.CharacterKey(label: String, enabled: Boolean, press: () -> 
         contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .52f)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            BasicText(label, style = MaterialTheme.typography.titleMedium.copy(color = LocalContentColor.current),
+                autoSize = TextAutoSize.StepBased(9.sp, 18.sp, 1.sp), maxLines = 1,
+                overflow = TextOverflow.Clip, softWrap = false)
         }
     }
 }

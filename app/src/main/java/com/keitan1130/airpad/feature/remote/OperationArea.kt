@@ -18,11 +18,13 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.keitan1130.airpad.R
+import com.keitan1130.airpad.feature.settings.LocalPreferences
+import com.keitan1130.airpad.feature.settings.Option
 
-fun keyColumns(width: Dp) = ((width + 3.dp) / 51.dp).toInt().coerceIn(1, 10)
+fun keyColumns(width: Dp, gap: Dp = 3.dp) = ((width + gap) / (48.dp + gap)).toInt().coerceIn(1, 10)
 
 fun panelRows(panel: Panel, columns: Int): Int = when (panel) {
-    Panel.KEYBOARD -> (25 + columns) / columns + 2
+    Panel.KEYBOARD -> 5
     Panel.NUMPAD -> 5
     Panel.MEDIA -> if (columns >= 6) 1 else if (columns >= 3) 2 else 3
     Panel.PRESENTATION, Panel.MACRO -> if (columns >= 5) 1 else 2
@@ -43,7 +45,12 @@ fun OperationArea(
             track(Modifier.fillMaxSize())
             return@BoxWithConstraints
         }
-        val wide = maxWidth > maxHeight
+        val prefs = LocalPreferences.current
+        val wide = when (prefs[Option.Orientation]) {
+            1 -> false
+            2 -> true
+            else -> maxWidth > maxHeight
+        }
         val slot = panel.ordinal * 2 + if (wide) 1 else 0
         val gap = 12.dp
         val total = ((if (wide) maxWidth else maxHeight) - gap).coerceAtLeast(1.dp)
@@ -52,8 +59,10 @@ fun OperationArea(
             Panel.NUMPAD -> 260.dp
             else -> 204.dp
         } else {
-            val rows = panelRows(panel, keyColumns(maxWidth))
-            (rows * (if (rows <= 2) 62 else 54) - 3).dp
+            val rows = panelRows(panel, keyColumns(maxWidth, prefs[Option.KeyGap].dp))
+            val gapDp = prefs[Option.KeyGap]
+            val keyDp = if (rows <= 2) 59 else prefs[Option.KeyHeight]
+            (rows * (keyDp + gapDp) - gapDp).dp
         }
         val lower = minOf(if (wide) 204.dp else 50.dp, total * .55f)
         val upper = maxOf(lower, total - minOf(116.dp, total * .32f))
@@ -87,9 +96,11 @@ fun OperationArea(
             }
         }
         if (wide) Row(Modifier.fillMaxSize()) {
-            track(Modifier.weight(1f).fillMaxHeight())
+            if (prefs.on(Option.Left)) content(Modifier.width(extent).fillMaxHeight())
+            else track(Modifier.weight(1f).fillMaxHeight())
             handle()
-            content(Modifier.width(extent).fillMaxHeight())
+            if (prefs.on(Option.Left)) track(Modifier.weight(1f).fillMaxHeight())
+            else content(Modifier.width(extent).fillMaxHeight())
         } else Column(Modifier.fillMaxSize()) {
             track(Modifier.weight(1f).fillMaxWidth())
             handle()

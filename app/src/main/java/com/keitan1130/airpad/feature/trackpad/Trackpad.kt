@@ -3,6 +3,8 @@ package com.keitan1130.airpad.feature.trackpad
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
+import com.keitan1130.airpad.feature.settings.Preferences
+import com.keitan1130.airpad.feature.settings.Option
 import androidx.compose.ui.input.pointer.pointerInput
 import com.keitan1130.airpad.core.input.GestureRecognizer
 import com.keitan1130.airpad.core.input.PadAction
@@ -11,14 +13,19 @@ fun Modifier.trackpad(
     session: Any,
     sensitivity: Float,
     zoom: Boolean,
+    prefs: Preferences = Preferences(),
     send: (PadAction) -> Unit
-) = pointerInput(session, sensitivity, zoom) {
+) = pointerInput(session, sensitivity, zoom, prefs) {
     val gestures = GestureRecognizer(
-        (viewConfiguration.touchSlop / density * .55f).coerceIn(2f, 6f),
+        prefs[Option.Slop].toFloat(),
         viewConfiguration.doubleTapTimeoutMillis,
         viewConfiguration.longPressTimeoutMillis,
-        sensitivity, zoom, send
-    )
+        if (prefs.on(Option.Precision)) sensitivity * .5f else sensitivity, zoom, send
+    ).apply {
+        tapTimeoutMs = prefs[Option.Tap]
+        scrollStep = prefs[Option.Scroll] * if (prefs.on(Option.Reverse)) -1f else 1f
+        acceleration = prefs.on(Option.Acceleration)
+    }
     try {
         awaitEachGesture {
             val down = awaitFirstDown()

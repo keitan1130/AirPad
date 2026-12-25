@@ -9,6 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import com.keitan1130.airpad.feature.settings.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +31,23 @@ import com.keitan1130.airpad.R
 
 @Composable
 fun PadSurface(modifier: Modifier, host: String?, input: Modifier, connect: () -> Unit) {
+    val prefs = LocalPreferences.current
+    val contacts = remember { mutableStateOf(emptyList<Offset>()) }
+    val touches = if (!prefs.on(Option.Touch)) Modifier else Modifier.pointerInput(host) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    contacts.value = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .filter { it.pressed }.map { it.position }
+                }
+            }
+        } finally {
+            contacts.value = emptyList()
+        }
+    }.drawWithContent {
+        drawContent()
+        contacts.value.forEach { drawCircle(androidx.compose.ui.graphics.Color(0x667D60F0), 18.dp.toPx(), it) }
+    }
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
     val hint = stringResource(R.string.hint)
@@ -47,9 +70,9 @@ fun PadSurface(modifier: Modifier, host: String?, input: Modifier, connect: () -
                 )
                 onDrawBehind {
                     if (host == null) drawRect(glow)
-                    drawPath(dots, c.onSurfaceVariant.copy(alpha = .17f))
+                    if (prefs.on(Option.Dots)) drawPath(dots, c.onSurfaceVariant.copy(alpha = .17f))
                 }
-            }.then(input),
+            }.then(touches).then(input),
         contentAlignment = Alignment.Center
     ) {
         if (host == null) {

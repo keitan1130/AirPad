@@ -2,6 +2,8 @@ package com.keitan1130.airpad
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,39 @@ class PadUiTest {
             assertTrue(sent.drop(2).any { it is PadAction.Scroll })
             assertFalse(sent.drop(2).any { it is PadAction.Click })
         }
+    }
+
+    @Test fun portraitKeyboardAlwaysHasThreeCenteredLetterRows() {
+        val width = androidx.compose.runtime.mutableStateOf(320.dp)
+        compose.setContent {
+            InputPanel(Modifier.width(width.value), Panel.KEYBOARD, true, {}, {})
+        }
+        for (size in listOf(320, 360, 400)) {
+            compose.runOnIdle { width.value = size.dp }
+            val rows = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM").map { row ->
+                row.map { compose.onNodeWithText(it.toString()).fetchSemanticsNode().boundsInRoot }
+            }
+            rows.forEach { row ->
+                assertEquals(1, row.map { it.top }.distinct().size)
+                assertTrue(row.zipWithNext().all { (left, right) -> left.right <= right.left })
+            }
+            assertTrue(rows.zipWithNext().all { (a, b) ->
+                a.first().top < b.first().top && a.first().left < b.first().left
+            })
+        }
+    }
+
+    @Test fun longPressKeepsShiftUntilExplicitRelease() {
+        val sent = mutableListOf<KeyStroke>()
+        compose.setContent {
+            InputPanel(Modifier.fillMaxSize(), Panel.KEYBOARD, true, sent::add, {})
+        }
+        val shift = compose.onNodeWithContentDescription(compose.activity.getString(R.string.shift))
+        shift.performTouchInput { longClick() }
+        compose.onNodeWithText("A").performClick().performClick()
+        shift.performClick()
+        compose.onNodeWithText("B").performClick()
+        compose.runOnIdle { assertEquals(listOf(2, 2, 0), sent.map { it.modifiers }) }
     }
 
     @Test fun keyboardSendsExactlyOnceAndConsumesShift() {

@@ -19,7 +19,9 @@ import com.keitan1130.airpad.core.hid.InputDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class Host(val id: String, val name: String)
+data class Host(val id: String, val name: String, val alias: String = "", val favorite: Boolean = false) {
+    val displayName: String get() = alias.ifBlank { name }
+}
 data class Connection(
     val status: Int = R.string.permission,
     val hosts: List<Host> = emptyList(),
@@ -47,11 +49,16 @@ class BluetoothController(private val app: Application) {
     private var generation = 0
     private var foreground = false
     private var pending = false
+    var sentReports = 0L
+        private set
+    var autoReconnect = true
     private var nextSession = 0L
 
     private val input = InputDispatcher { id, data ->
         target?.let { device ->
-            if (proxy?.sendReport(device, id, data) != true) {
+            if (proxy?.sendReport(device, id, data) == true) {
+                sentReports++
+            } else {
                 state.value = state.value.copy(status = R.string.failed)
             }
         }
@@ -93,10 +100,23 @@ class BluetoothController(private val app: Application) {
         if (adapter?.isEnabled != true) {
             close(if (adapter == null) R.string.unsupported else R.string.disabled)
         } else if (state.value.registered) {
-            val hosts = adapter.bondedDevices.map { Host(it.address, it.name.orEmpty()) }
-                .sortedBy { it.name }
+            val hosts = adapter.bondedDevices.map {
+                Host(it.address, it.name.orEmpty(), prefs.getString("alias.${it.address}", "").orEmpty(),
+                    prefs.getBoolean("favorite.${it.address}", false))
+            }.sortedWith(compareByDescending<Host> { it.favorite }.thenBy { it.displayName })
             state.value = state.value.copy(hosts = hosts)
         }
+    }
+
+    fun rename(host: Host, alias: String, favorite: Boolean) {
+        if (host.id != state.value.active?.id) return
+        val updated = host.copy(alias = alias.trim().take(40), favorite = favorite)
+        prefs.edit {
+            putString("alias.${host.id}", updated.alias)
+            putBoolean("favorite.${host.id}", favorite)
+        }
+        state.value = state.value.copy(active = updated)
+        refresh()
     }
 
     private fun status(value: Int) {
@@ -204,17 +224,18 @@ class BluetoothController(private val app: Application) {
         if (host.id == selected && target == null) {
             if (!pending) {
                 policy.resetAttempts()
-                reconnect()
+                reconnect(manual = true)
             }
             return
         }
         disconnect()
         policy.select(host.id)
         prefs.edit { putString("selected", selected) }
-        reconnect()
+        reconnect(manual = true)
     }
 
-    private fun reconnect() {
+    private fun reconnect(manual: Boolean = false) {
+        if (!autoReconnect && !manual) return
         val address = selected ?: return
         val hid = proxy ?: return
         if (!foreground || !state.value.registered || target != null || pending) return
@@ -244,6 +265,10 @@ class BluetoothController(private val app: Application) {
     }
 
     private fun retryLater() {
+        if (!autoReconnect) {
+            status(R.string.ready)
+            return
+        }
         if (!policy.canRetry() || !foreground) {
             status(R.string.failed)
             return

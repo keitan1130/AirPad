@@ -7,6 +7,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import com.keitan1130.airpad.feature.settings.*
 
 private val Night = darkColorScheme(
     primary = Color(0xFFC1ACFF), onPrimary = Color(0xFF281750),
@@ -33,8 +38,29 @@ private val Day = lightColorScheme(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AirPadTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val prefs = LocalPreferences.current
+    val dark = when (prefs[Option.Theme]) {
+        1 -> false
+        2 -> darkTheme
+        else -> true
+    }
+    val palette = if (android.os.Build.VERSION.SDK_INT >= 31 && prefs.on(Option.Dynamic)) {
+        if (dark) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
+    } else if (dark) Night else Day
+    val view = LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window
+        if (window != null) {
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     MaterialExpressiveTheme(
-        colorScheme = if (darkTheme) Night else Day,
+        colorScheme = if (prefs[Option.Theme] == 3) palette.copy(
+            surface = Color.Black, surfaceContainerLow = Color.Black
+        ) else palette,
         typography = Typography,
         content = content
     )

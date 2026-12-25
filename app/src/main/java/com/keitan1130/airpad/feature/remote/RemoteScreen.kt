@@ -5,6 +5,9 @@ package com.keitan1130.airpad.feature.remote
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalConfiguration
+import com.keitan1130.airpad.feature.settings.Option
+import com.keitan1130.airpad.feature.settings.SettingsScreen
 import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.feature.trackpad.trackpad
 import androidx.compose.foundation.layout.*
@@ -37,6 +40,16 @@ fun RemoteScreen(
     bluetoothSettings: () -> Unit
 ) {
     val controller = model.controller
+    val prefs by model.preferences.collectAsState()
+    val orientation = prefs[Option.Orientation]
+    val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    var wake by remember { mutableIntStateOf(0) }
+    fun rotate(next: Int) {
+        model.update(Option.Orientation, next)
+        hidden = false
+    }
     val bottom by model.bottomBar.collectAsState()
     var locked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(connection.active) {
@@ -48,14 +61,26 @@ fun RemoteScreen(
         restore = { PanelState(it[0] as Boolean, (it[1] as String).takeIf(String::isNotEmpty)?.let(Panel::valueOf),
             Panel.valueOf(it[2] as String)) }
     )) { mutableStateOf(PanelState()) }
+    LaunchedEffect(connection.active?.id) {
+        val actual = controller.connection.value.active?.id
+        if (connection.active?.id == actual) model.useHost(actual)?.let { layout = it }
+    }
     val pad = layout.pad
     val panel = layout.current
     var menu by remember { mutableStateOf(false) }
-    val enabled = !sheet && !menu && connection.active != null
+    val enabled = !sheet && !menu && !settings && connection.active != null
+    LaunchedEffect(prefs.on(Option.Hide), enabled, locked, wake, panel, pad) {
+        hidden = false
+        if (prefs.on(Option.Hide) && enabled && !locked) {
+            delay(5000)
+            hidden = true
+        }
+    }
 
     fun select(item: Panel) {
         controller.release()
         layout = layout.select(item)
+        model.savePanel(layout)
         menu = false
     }
 
@@ -71,22 +96,30 @@ fun RemoteScreen(
             }
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val slots = ((maxWidth / 48.dp).toInt() - 3).coerceIn(0, Panel.entries.size)
-                val items = Panel.entries.take(slots).toMutableList()
-                if (panel != null && panel !in items && slots > 0) items[slots - 1] = panel
+                val showRotation = maxWidth >= 192.dp
+                val slots = ((maxWidth / 48.dp).toInt() - (if (showRotation) 4 else 3)).coerceIn(0, Panel.entries.size)
+                val items = prefs.toolbar.take(slots).toMutableList()
+                if (panel != null && panel in prefs.toolbar && panel !in items && items.isNotEmpty()) items[items.lastIndex] = panel
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     SymbolButton(
                         if (connection.active == null) R.drawable.ic_bluetooth else R.drawable.ic_bluetooth_connected,
                         R.string.connect, Modifier.size(48.dp),
-                        detail = connection.active?.name ?: stringResource(connection.status)
+                        detail = connection.active?.displayName ?: stringResource(connection.status)
                     ) { controller.release(); showSheet(true) }
                     SymbolButton(
                         if (pad) R.drawable.ic_touchpad_mouse else R.drawable.ic_touchpad_mouse_off,
                         R.string.pad, Modifier.size(48.dp), active = pad
-                    ) { controller.release(); layout = layout.togglePad() }
+                    ) { controller.release(); layout = layout.togglePad(); model.savePanel(layout) }
                     items.forEach { item ->
                         SymbolButton(item.icon, item.title, Modifier.size(48.dp),
                             active = panel == item) { select(item) }
+                    }
+                    if (showRotation) {
+                        SymbolButton(
+                            if (orientation == 0) R.drawable.ic_screen_rotation else R.drawable.ic_screen_lock_rotation,
+                            if (orientation == 0) R.string.rotate else R.string.unrotate,
+                            Modifier.size(48.dp), active = orientation != 0
+                        ) { rotate(if (orientation != 0) 0 else if (portrait) 1 else 2) }
                     }
                     Box {
                         SymbolButton(R.drawable.ic_more_vert, R.string.menu, Modifier.size(48.dp)) { controller.release(); menu = true }
@@ -98,6 +131,17 @@ fun RemoteScreen(
                                 }
                             }
                             HorizontalDivider(Modifier.padding(8.dp))
+                            Row(Modifier.padding(horizontal = 8.dp)) {
+                                SymbolButton(R.drawable.ic_settings, R.string.settings, Modifier.size(48.dp)) {
+                                    menu = false
+                                    settings = true
+                                }
+                                listOf(R.drawable.ic_screen_rotation, R.drawable.ic_screen_lock_portrait,
+                                    R.drawable.ic_screen_lock_landscape).forEachIndexed { index, icon ->
+                                    SymbolButton(icon, Option.Orientation.choices[index], Modifier.size(48.dp),
+                                        active = orientation == index) { menu = false; rotate(index) }
+                                }
+                            }
                             Row(Modifier.padding(horizontal = 8.dp)) {
                                 SymbolButton(
                                     if (bottom) R.drawable.ic_keyboard_double_arrow_up else R.drawable.ic_keyboard_double_arrow_down,
@@ -150,13 +194,13 @@ fun RemoteScreen(
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (!bottom) bar()
+            if (!bottom && !hidden) bar()
             OperationArea(Modifier.weight(1f).fillMaxWidth(), pad, panel, locked,
                 release = controller::release,
                 track = { size ->
                     PadSurface(
-                        size, connection.active?.name,
-                        if (enabled) Modifier.trackpad(connection.session, connection.sensitivity, connection.zoom) {
+                        size, connection.active?.displayName,
+                        if (enabled) Modifier.trackpad(connection.session, connection.sensitivity, connection.zoom, prefs) {
                             controller.pad(connection.session, it)
                         } else Modifier
                     ) { controller.release(); showSheet(true) }
@@ -169,9 +213,21 @@ fun RemoteScreen(
                     }
                 }
             )
-            if (bottom) bar()
+            if (bottom && !hidden) bar()
         }
     }
+
+    if (hidden) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding(),
+            contentAlignment = if (bottom) Alignment.BottomEnd else Alignment.TopEnd) {
+            SymbolButton(R.drawable.ic_more_vert, R.string.menu, Modifier.size(48.dp)) {
+                controller.release()
+                hidden = false
+                wake++
+            }
+        }
+    }
+    if (settings) SettingsScreen(model, connection) { settings = false }
 
     if (sheet) {
         LaunchedEffect(connection.registered) {
@@ -204,7 +260,7 @@ fun RemoteScreen(
                 }
                 if (connection.registered) {
                     if (connection.active != null) {
-                        Text(connection.active.name)
+                        Text(connection.active.displayName)
                     }
                     if (connection.active != null || connection.status in listOf(R.string.connecting, R.string.retrying)) {
                         OutlinedButton(onClick = controller::disconnect) {
@@ -220,7 +276,7 @@ fun RemoteScreen(
                                 controller.choose(host)
                                 showSheet(false)
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text(host.name.ifBlank { stringResource(R.string.unknown) } + " · " + host.id.takeLast(5))
+                                Text(host.displayName.ifBlank { stringResource(R.string.unknown) } + " · " + host.id.takeLast(5))
                             }
                         }
                     }

@@ -27,6 +27,9 @@ class GestureRecognizer(
 ) {
     private enum class Mode { TAP, MOVE, DRAG, SCROLL, ZOOM, SWIPE, IGNORE }
 
+    var tapTimeoutMs = 250
+    var scrollStep = 12f
+    var acceleration = false
     private var mode = Mode.TAP
     private var count = 0
     private var peak = 0
@@ -103,12 +106,12 @@ class GestureRecognizer(
         previousY = y
         when (mode) {
             Mode.MOVE, Mode.DRAG -> {
-                val gain = 2f * sensitivity
+                val gain = 2f * sensitivity * if (acceleration) 1f + (hypot(dx, dy) / 16f).coerceAtMost(1f) else 1f
                 if (dx != 0f || dy != 0f) emit(PadAction.Move(dx * gain, dy * gain))
             }
             Mode.SCROLL -> {
-                wheel -= dy / 12f
-                pan += dx / 12f
+                wheel -= dy / scrollStep
+                pan += dx / scrollStep
                 val vertical = wheel.toInt()
                 val horizontal = pan.toInt()
                 wheel -= vertical
@@ -140,7 +143,7 @@ class GestureRecognizer(
             mode == Mode.DRAG -> emit(PadAction.DragEnd)
             mode != Mode.TAP -> Unit
             peak == 1 && elapsed >= longPressMs -> emit(PadAction.Click(Button.RIGHT))
-            elapsed <= 250 -> {
+            elapsed <= tapTimeoutMs -> {
                 val button = when (peak) {
                     2 -> Button.RIGHT
                     3 -> Button.MIDDLE
