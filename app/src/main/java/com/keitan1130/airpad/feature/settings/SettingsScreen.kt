@@ -1,6 +1,13 @@
 package com.keitan1130.airpad.feature.settings
 
 import android.widget.Toast
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.keitan1130.airpad.core.input.PadSpeed
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -72,12 +79,34 @@ fun SettingsScreen(model: RemoteViewModel, connection: Connection, close: () -> 
                     SymbolButton(R.drawable.ic_arrow_back, R.string.back, Modifier.size(48.dp), onClick = close)
                     Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
                 }
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                val scroll = rememberScrollState()
+                val indicator = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f)
+                Column(Modifier.weight(1f).fillMaxWidth().testTag("settingsList")
+                    .drawWithContent {
+                        drawContent()
+                        if (scroll.maxValue > 0) {
+                            val thumb = (size.height * size.height / (size.height + scroll.maxValue))
+                                .coerceIn(minOf(24.dp.toPx(), size.height), size.height)
+                            val y = (size.height - thumb) * scroll.value / scroll.maxValue
+                            drawRoundRect(indicator, Offset(size.width - 3.dp.toPx(), y),
+                                Size(3.dp.toPx(), thumb), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                        }
+                    }
+                    .verticalScroll(scroll).padding(end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (option in Option.entries) {
+                    Section(R.string.pad_section)
+                    key(connection.active?.id) {
+                        SpeedSlider(connection.sensitivity) {
+                            model.controller.setSpeed(connection.active?.id, it)
+                        }
+                    }
+                    val options = remember {
+                        val pad = listOf(Option.Reverse, Option.Slop, Option.Tap, Option.Scroll)
+                        pad + Option.entries.filterNot { it in pad }
+                    }
+                    for (option in options) {
                         when (option) {
                             Option.Orientation -> Section(R.string.display_section)
-                            Option.Reverse -> Section(R.string.pad_section)
                             Option.KeyHeight -> {
                                 Section(R.string.keys_section)
                                 Text(stringResource(R.string.hold_modifier), style = MaterialTheme.typography.bodySmall)
@@ -169,6 +198,24 @@ fun SettingsScreen(model: RemoteViewModel, connection: Connection, close: () -> 
                 text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = { license = null }) { Text(stringResource(R.string.back)) } })
         }
+    }
+}
+
+@Composable
+internal fun SpeedSlider(speed: Float, onChange: (Float) -> Unit) {
+    val percent = PadSpeed.percent(speed)
+    val label = stringResource(R.string.speed, percent)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_speed), null)
+        Slider(
+            value = percent.toFloat(),
+            onValueChange = { onChange(PadSpeed.normalize(it / 100f)) },
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                .semantics { contentDescription = label },
+            valueRange = 10f..300f,
+            steps = 28
+        )
+        Text("$percent%", maxLines = 1)
     }
 }
 

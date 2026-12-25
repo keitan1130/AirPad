@@ -8,9 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import com.keitan1130.airpad.feature.settings.Option
 import com.keitan1130.airpad.feature.settings.SettingsScreen
-import com.keitan1130.airpad.core.input.PadSpeed
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.keitan1130.airpad.feature.trackpad.trackpad
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -158,11 +155,6 @@ fun RemoteScreen(
                                     }
                                 }
                             }
-                            key(connection.active?.id) {
-                                SpeedSlider(connection.sensitivity) {
-                                    controller.setSpeed(connection.active?.id, it)
-                                }
-                            }
                         }
                     }
                 }
@@ -261,23 +253,5 @@ fun RemoteScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SpeedSlider(speed: Float, onChange: (Float) -> Unit) {
-    val percent = PadSpeed.percent(speed)
-    val label = stringResource(R.string.speed, percent)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_speed), null)
-        Slider(
-            value = percent.toFloat(),
-            onValueChange = { onChange(PadSpeed.normalize(it / 100f)) },
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                .semantics { contentDescription = label },
-            valueRange = 10f..300f,
-            steps = 28
-        )
-        Text("$percent%", maxLines = 1)
     }
 }

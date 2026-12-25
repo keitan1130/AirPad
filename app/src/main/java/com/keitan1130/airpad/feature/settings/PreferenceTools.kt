@@ -61,24 +61,36 @@ fun PracticePad(prefs: Preferences, connection: Connection) {
     var label by remember { mutableIntStateOf(R.string.practice_hint) }
     TextButton(onClick = { open = !open }) { Text(stringResource(R.string.practice)) }
     if (open) {
-        Box(Modifier.fillMaxWidth().height(212.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
-            .trackpad("practice", connection.sensitivity, true, prefs) { action ->
-                label = when (action) {
-                    is PadAction.Click -> when (action.button) {
-                        com.keitan1130.airpad.core.input.Button.LEFT -> R.string.click_left
-                        com.keitan1130.airpad.core.input.Button.RIGHT -> R.string.click_right
-                        com.keitan1130.airpad.core.input.Button.MIDDLE -> R.string.click_middle
-                    }
-                    is PadAction.Scroll -> R.string.wheel
-                    is PadAction.Swipe -> R.string.swipe_test
-                    is PadAction.Zoom -> R.string.practice_zoom
-                    PadAction.DragStart, PadAction.DragEnd -> R.string.drag
-                    is PadAction.Move -> if (label == R.string.drag) label else R.string.pad
-                    PadAction.Cancel -> R.string.practice_hint
+        androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
+            Surface(shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(12.dp)) {
+                    TextButton(onClick = { open = false }) { Text(stringResource(R.string.back)) }
+                    PracticeSurface(connection, prefs, label) { label = it }
                 }
-            }, contentAlignment = Alignment.Center) {
-            Text(stringResource(label))
+            }
         }
+    }
+}
+
+@Composable
+private fun PracticeSurface(connection: Connection, prefs: Preferences, label: Int, update: (Int) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(212.dp)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
+        .trackpad("practice", connection.sensitivity, true, prefs) { action ->
+            update(when (action) {
+                is PadAction.Click -> when (action.button) {
+                    com.keitan1130.airpad.core.input.Button.LEFT -> R.string.click_left
+                    com.keitan1130.airpad.core.input.Button.RIGHT -> R.string.click_right
+                    com.keitan1130.airpad.core.input.Button.MIDDLE -> R.string.click_middle
+                }
+                is PadAction.Scroll -> R.string.wheel
+                is PadAction.Swipe -> R.string.swipe_test
+                is PadAction.Zoom -> R.string.practice_zoom
+                PadAction.DragStart, PadAction.DragEnd -> R.string.drag
+                is PadAction.Move -> if (label == R.string.drag) label else R.string.pad
+                PadAction.Cancel -> R.string.practice_hint
+            })
+        }, contentAlignment = Alignment.Center) {
+        Text(stringResource(label))
     }
 }

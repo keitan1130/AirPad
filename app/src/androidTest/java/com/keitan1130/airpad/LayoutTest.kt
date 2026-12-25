@@ -84,7 +84,7 @@ class LayoutTest {
             val inMenu = hasContentDescription(name) and hasAnyAncestor(isPopup())
             compose.onAllNodes(inMenu).assertCountEquals(if (name in visible) 0 else 1)
         }
-        compose.onNodeWithText("100%").assertIsDisplayed()
+        compose.onNodeWithText("100%").assertDoesNotExist()
     }
 
     @Test fun narrowMenuExposesHiddenPanelsWithoutRepeatingKeyboard() {
@@ -181,6 +181,28 @@ class LayoutTest {
             display.all.keys.filter { it.startsWith("$host.") }.forEach { editor.remove(it) }
             editor.apply()
         }
+    }
+
+    @Test fun settingsScrollFromSpeedToResetAndBack() {
+        val model = RemoteViewModel(compose.activity.application)
+        compose.setContent {
+            AirPadTheme { RemoteScreen(model, Connection(), false, {}, false, {}, {}) }
+        }
+        item(R.string.settings)
+        val list = compose.onNodeWithTag("settingsList")
+        val speed = compose.onNodeWithContentDescription(compose.activity.getString(R.string.speed, 100))
+        val reset = compose.onNodeWithText(compose.activity.getString(R.string.reset))
+        speed.assertIsDisplayed()
+        repeat(16) {
+            if (!reset.isDisplayed()) list.performTouchInput { swipeUp() }
+        }
+        reset.assertIsDisplayed()
+        speed.assertIsNotDisplayed()
+        tool(R.string.back).assertIsDisplayed()
+        repeat(16) {
+            if (!speed.isDisplayed()) list.performTouchInput { swipeDown() }
+        }
+        speed.assertIsDisplayed()
     }
 
     @Test fun settingsOpenAndCloseWithoutChangingPanel() {
