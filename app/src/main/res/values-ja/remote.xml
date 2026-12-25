@@ -4,7 +4,6 @@
     <string name="disabled">設定で Bluetooth をオンにしてください</string>
     <string name="registering">HID 登録中…</string>
     <string name="ready">接続先を選択してください</string>
-    <string name="pairing">PC からペアリング後、ここで選択してください</string>
     <string name="connecting">接続中…</string>
     <string name="retrying">再接続中…</string>
     <string name="connected">接続済み</string>
@@ -29,7 +28,7 @@
     <string name="media">メディア</string>
     <string name="presentation">発表</string>
     <string name="numpad">テンキー</string>
-    <string name="macro">ショートカット</string>
+    <string name="macro">マクロ</string>
     <string name="previous">前へ</string>
     <string name="next">次へ</string>
     <string name="play_pause">再生・一時停止</string>

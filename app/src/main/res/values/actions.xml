@@ -1,0 +1,37 @@
+<resources>
+    <string name="inertia">Inertial scrolling</string>
+    <string name="drag_lock">Drag lock · tap to release</string>
+    <string name="strength">Vibration strength (%)</string>
+    <string name="power_mode">Power mode</string>
+    <string name="economy">Battery saver</string>
+    <string name="normal_mode">Standard</string>
+    <string name="fast_mode">Low latency</string>
+    <string name="assign_pad">Gesture assignments</string>
+    <string name="tap_one">Tap</string>
+    <string name="tap_two">Two-finger tap</string>
+    <string name="tap_three">Three-finger tap</string>
+    <string name="tap_hold">Long press</string>
+    <string name="swipe_l">Three fingers ←</string>
+    <string name="swipe_r">Three fingers →</string>
+    <string name="swipe_u">Three fingers ↑</string>
+    <string name="swipe_d">Three fingers ↓</string>
+    <string name="standard_action">Default</string>
+    <string name="click_l">Left click</string>
+    <string name="click_r">Right click</string>
+    <string name="click_m">Middle click</string>
+    <string name="macro_edit">Edit macros</string>
+    <string name="macro_name">Macro name</string>
+    <string name="macro_add">New macro</string>
+    <string name="macro_stop">Stop macro</string>
+    <string name="macro_save">Save</string>
+    <string name="macro_wait">Delay after key (ms, 0–10000)</string>
+    <string name="macro_step">Add keystroke</string>
+    <string name="macro_change">Update keystroke</string>
+    <string name="macro_delete">Delete</string>
+    <string name="macro_icon">Icon</string>
+    <string name="macro_hint">Tap a step to edit. Save up to 32 steps.</string>
+    <string name="macro_remove">Delete this macro and its gesture assignments?</string>
+    <string name="macro_play">Run macro</string>
+    <string name="macro_limit">Up to 32 macros</string>
+    <string name="macro_gesture">Create a macro to assign any key combination.</string>
+</resources>

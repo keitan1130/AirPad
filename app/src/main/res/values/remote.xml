@@ -4,7 +4,6 @@
     <string name="disabled">Turn on Bluetooth in Settings</string>
     <string name="registering">Registering HID…</string>
     <string name="ready">Select a paired PC</string>
-    <string name="pairing">Pair from the PC, then select it here</string>
     <string name="connecting">Connecting…</string>
     <string name="retrying">Reconnecting…</string>
     <string name="connected">Connected</string>
@@ -29,7 +28,7 @@
     <string name="media">Media</string>
     <string name="presentation">Presentation</string>
     <string name="numpad">Numpad</string>
-    <string name="macro">Shortcuts</string>
+    <string name="macro">Macros</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="play_pause">Play / pause</string>

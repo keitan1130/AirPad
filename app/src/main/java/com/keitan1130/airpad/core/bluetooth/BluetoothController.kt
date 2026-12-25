@@ -58,6 +58,7 @@ class BluetoothController(private val app: Application) {
     var autoReconnect = true
     private var nextSession = 0L
 
+    var onRelease: () -> Unit = {}
     private val input = InputDispatcher { id, data ->
         target?.let { device ->
             if (proxy?.sendReport(device, id, data) == true) {
@@ -97,7 +98,6 @@ class BluetoothController(private val app: Application) {
     fun pause() {
         foreground = false
         release()
-        if (target != null) state.value = state.value.copy(session = ++nextSession)
     }
 
     fun refresh() = guarded {
@@ -197,6 +197,7 @@ class BluetoothController(private val app: Application) {
                 BluetoothProfile.STATE_CONNECTING -> status(R.string.connecting)
                 BluetoothProfile.STATE_CONNECTED -> activate(device)
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    onRelease()
                     target = null
                     input.reset()
                     state.value = state.value.copy(active = null, sensitivity = defaultSpeed)
@@ -366,17 +367,25 @@ class BluetoothController(private val app: Application) {
         }
     }
 
-    fun key(session: Long, stroke: KeyStroke) {
-        if (foreground && target != null && session == state.value.session) guarded { input.key(stroke) }
+    fun key(session: Long, stroke: KeyStroke): Boolean {
+        if (!foreground || target == null || session != state.value.session) return false
+        val before = sentReports
+        guarded { input.key(stroke) }
+        return sentReports == before + 2
     }
 
     fun media(session: Long, key: MediaKey) {
         if (foreground && target != null && session == state.value.session) guarded { input.media(key) }
     }
 
-    fun release() = guarded { input.release() }
+    fun release() {
+        onRelease()
+        if (target != null) state.value = state.value.copy(session = ++nextSession)
+        guarded { input.release() }
+    }
 
     fun close(reason: Int = R.string.ready) {
+        onRelease()
         generation++
         app.stopService(pairingIntent)
         handler.removeCallbacksAndMessages(null)

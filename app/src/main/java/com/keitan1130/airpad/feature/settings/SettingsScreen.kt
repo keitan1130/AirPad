@@ -101,7 +101,7 @@ fun SettingsScreen(model: RemoteViewModel, connection: Connection, close: () -> 
                         }
                     }
                     val options = remember {
-                        val pad = listOf(Option.Reverse, Option.Slop, Option.Tap, Option.Scroll)
+                        val pad = listOf(Option.Inertia, Option.DragLock, Option.Reverse, Option.Slop, Option.Tap, Option.Scroll)
                         pad + Option.entries.filterNot { it in pad }
                     }
                     for (option in options) {
@@ -114,10 +114,16 @@ fun SettingsScreen(model: RemoteViewModel, connection: Connection, close: () -> 
                             Option.Awake -> Section(R.string.power_section)
                             else -> Unit
                         }
-                        Setting(option, prefs[option]) { model.update(option, it) }
+                        if (option == Option.Strength && !prefs.on(Option.Haptic)) continue
+                        Setting(option, prefs[option]) {
+                            model.update(option, it)
+                            if (option == Option.Strength)
+                                com.keitan1130.airpad.core.system.KeyFeedback(context).pulse(it)
+                        }
                         when (option) {
                             Option.Bar -> ToolbarOrder(prefs, model::applyPreferences)
                             Option.Scroll -> {
+                                GestureSettings(model)
                                 if (connection.active != null) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(painterResource(R.drawable.ic_pinch), null)
@@ -231,7 +237,7 @@ private fun Setting(option: Option, value: Int, change: (Int) -> Unit) {
     if (option.choices.isEmpty() && option.max > 1) {
         var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
         Text("$label   ${draft.roundToInt()}", Modifier.padding(top = 8.dp))
-        Slider(value = draft, onValueChange = { draft = it },
+        Slider(value = draft, modifier = Modifier.semantics { contentDescription = label }, onValueChange = { draft = it },
             valueRange = option.min.toFloat()..option.max.toFloat(),
             steps = (option.max - option.min) / option.step - 1,
             onValueChangeFinished = { change(draft.roundToInt()) })

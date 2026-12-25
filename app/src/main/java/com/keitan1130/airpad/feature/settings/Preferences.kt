@@ -22,6 +22,8 @@ enum class Option(
     Dynamic(R.string.pref_dynamic, 0),
     Dots(R.string.pref_dots, 1),
     Touch(R.string.pref_touch, 0),
+    Inertia(R.string.inertia),
+    DragLock(R.string.drag_lock),
     Reverse(R.string.pref_reverse, 0),
     Slop(R.string.pref_slop, 4, 1, 10, 1),
     Tap(R.string.pref_tap, 250, 100, 500, 25),
@@ -29,10 +31,12 @@ enum class Option(
     KeyHeight(R.string.pref_keyheight, 52, 48, 80, 2),
     KeyGap(R.string.pref_keygap, 3, 0, 6, 1),
     Haptic(R.string.pref_haptic, 0),
+    Strength(R.string.strength, 50, 5, 100, 5),
     Repeat(R.string.pref_repeat, 0),
     Layout(R.string.pref_layout, 0, max = 1, choices = listOf(R.string.pref_layout_0, R.string.pref_layout_1)),
     Os(R.string.pref_os, 0, max = 2, choices = listOf(R.string.pref_os_0, R.string.pref_os_1, R.string.pref_os_2)),
     Awake(R.string.pref_awake, 1),
+    Power(R.string.power_mode, 1, max = 2, choices = listOf(R.string.economy, R.string.normal_mode, R.string.fast_mode)),
     Brightness(R.string.pref_brightness, 0, 0, 100, 5),
     Dim(R.string.pref_dim, 0, 0, 180, 15),
     Pause(R.string.pref_pause, 0, 0, 300, 15),
@@ -50,7 +54,7 @@ data class Preferences(
     fun on(option: Option) = get(option) == 1
 
     fun encode() = JSONObject().apply {
-        put("airpad", 1)
+        put("airpad", 2)
         put("toolbar", toolbar.joinToString(",") { it.name })
         for (option in Option.entries) put(option.name, this@Preferences[option])
     }.toString(2)
@@ -66,8 +70,11 @@ data class Preferences(
 
         fun decode(source: String): Preferences {
             val json = JSONObject(source)
-            require(json.get("airpad") == 1)
+            val version = json.get("airpad")
+            require(version == 1 || version == 2)
             return Preferences(Option.entries.associateWith { option ->
+                if (version == 1 && option in listOf(Option.Inertia, Option.DragLock, Option.Power, Option.Strength))
+                    return@associateWith option.initial
                 val value = json.get(option.name)
                 require(value is Int && option.valid(value))
                 value

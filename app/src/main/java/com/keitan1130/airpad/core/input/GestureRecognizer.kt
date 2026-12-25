@@ -27,6 +27,7 @@ class GestureRecognizer(
 ) {
     private enum class Mode { TAP, MOVE, DRAG, SCROLL, ZOOM, SWIPE, IGNORE }
 
+    var bind: (Gesture) -> Boolean = { false }
     var tapTimeoutMs = 250
     var scrollStep = 12f
     private var mode = Mode.TAP
@@ -120,7 +121,10 @@ class GestureRecognizer(
             Mode.SWIPE -> {
                 if (travel >= 48f) {
                     if (abs(x - originX) > abs(y - originY) * 1.5f) {
-                        emit(PadAction.Swipe(x > originX))
+                        val right = x > originX
+                        if (!bind(if (right) Gesture.RIGHT else Gesture.LEFT)) emit(PadAction.Swipe(right))
+                    } else if (abs(y - originY) > abs(x - originX) * 1.5f) {
+                        bind(if (y > originY) Gesture.DOWN else Gesture.UP)
                     }
                     mode = Mode.IGNORE
                 }
@@ -141,15 +145,21 @@ class GestureRecognizer(
         when {
             mode == Mode.DRAG -> emit(PadAction.DragEnd)
             mode != Mode.TAP -> Unit
-            peak == 1 && elapsed >= longPressMs -> emit(PadAction.Click(Button.RIGHT))
+            peak == 1 && elapsed >= longPressMs -> if (!bind(Gesture.HOLD)) emit(PadAction.Click(Button.RIGHT))
             elapsed <= tapTimeoutMs -> {
                 val button = when (peak) {
                     2 -> Button.RIGHT
                     3 -> Button.MIDDLE
                     else -> Button.LEFT
                 }
-                emit(PadAction.Click(button))
-                if (peak == 1 && !second) {
+                val gesture = when (peak) {
+                    2 -> Gesture.TWO
+                    3 -> Gesture.THREE
+                    else -> Gesture.TAP
+                }
+                val handled = bind(gesture)
+                if (!handled) emit(PadAction.Click(button))
+                if (peak == 1 && !second && !handled) {
                     lastTap = time
                     tapX = originX
                     tapY = originY

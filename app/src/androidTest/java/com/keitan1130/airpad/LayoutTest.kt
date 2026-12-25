@@ -217,6 +217,36 @@ class LayoutTest {
         compose.onNodeWithTag(Panel.KEYBOARD.name).assertIsDisplayed()
     }
 
+    @Test fun createMacroRestoreAndRemoveBinding() {
+        val model = RemoteViewModel(compose.activity.application)
+        val gesture = com.keitan1130.airpad.core.input.Gesture.UP
+        val old = model.bindings.value[gesture].orEmpty()
+        val name = "test-" + System.nanoTime()
+        compose.setContent {
+            AirPadTheme { com.keitan1130.airpad.feature.macro.MacroEditor(model) {} }
+        }
+        fun label(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
+        try {
+            label(R.string.macro_add).performClick()
+            compose.onNodeWithTag("macroName").performTextInput(name)
+            compose.onNodeWithText("Ctrl").performScrollTo().performClick()
+            label(R.string.macro_step).performScrollTo().performClick()
+            label(R.string.macro_save).performScrollTo().performClick()
+            compose.onNodeWithText(name).performScrollTo().assertIsDisplayed()
+            val item = model.macros.value.single { it.name == name }
+            model.assign(gesture, item.id)
+            val restored = RemoteViewModel(compose.activity.application)
+            assertEquals(item, restored.macros.value.single { it.name == name })
+            assertEquals(item.id, restored.bindings.value[gesture])
+            assertEquals(1, item.steps.single().key.modifiers)
+            model.remove(item)
+            assertEquals("", model.bindings.value[gesture])
+        } finally {
+            model.macros.value.find { it.name == name }?.let(model::remove)
+            model.assign(gesture, old)
+        }
+    }
+
     @Test fun englishAndJapaneseControlNames() {
         val context = compose.activity
         fun label(locale: java.util.Locale): String {

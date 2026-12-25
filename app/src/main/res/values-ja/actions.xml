@@ -1,0 +1,37 @@
+<resources>
+    <string name="inertia">慣性スクロール</string>
+    <string name="drag_lock">ドラッグ固定（タップで解除）</string>
+    <string name="strength">振動強度（%）</string>
+    <string name="power_mode">電力モード</string>
+    <string name="economy">省電力</string>
+    <string name="normal_mode">標準</string>
+    <string name="fast_mode">低遅延</string>
+    <string name="assign_pad">ジェスチャー割り当て</string>
+    <string name="tap_one">1本指タップ</string>
+    <string name="tap_two">2本指タップ</string>
+    <string name="tap_three">3本指タップ</string>
+    <string name="tap_hold">長押し</string>
+    <string name="swipe_l">3本指 ←</string>
+    <string name="swipe_r">3本指 →</string>
+    <string name="swipe_u">3本指 ↑</string>
+    <string name="swipe_d">3本指 ↓</string>
+    <string name="standard_action">標準動作</string>
+    <string name="click_l">左クリック</string>
+    <string name="click_r">右クリック</string>
+    <string name="click_m">中クリック</string>
+    <string name="macro_edit">マクロ編集</string>
+    <string name="macro_name">マクロ名</string>
+    <string name="macro_add">マクロを追加</string>
+    <string name="macro_stop">マクロを停止</string>
+    <string name="macro_save">保存</string>
+    <string name="macro_wait">キー送信後の待ち時間（ミリ秒、0〜10000）</string>
+    <string name="macro_step">キーを追加</string>
+    <string name="macro_change">キーを変更</string>
+    <string name="macro_delete">削除</string>
+    <string name="macro_icon">アイコン</string>
+    <string name="macro_hint">手順をタップして編集できます（最大32件）。</string>
+    <string name="macro_remove">このマクロと関連するジェスチャー割り当てを削除しますか？</string>
+    <string name="macro_play">マクロ実行</string>
+    <string name="macro_limit">マクロは32件まで</string>
+    <string name="macro_gesture">任意のキーの組み合わせはマクロを作成して割り当てます。</string>
+</resources>

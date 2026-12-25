@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.keitan1130.airpad.R
 import com.keitan1130.airpad.core.bluetooth.Connection
 import kotlinx.coroutines.delay
+import com.keitan1130.airpad.feature.macro.MacroPanel
+import com.keitan1130.airpad.feature.macro.MacroEditor
 
 @Composable
 fun RemoteScreen(
@@ -66,7 +68,9 @@ fun RemoteScreen(
     val pad = layout.pad
     val panel = layout.current
     var menu by remember { mutableStateOf(false) }
-    val enabled = !sheet && !menu && !settings && connection.active != null
+    val running by model.running.collectAsState()
+    var editor by remember { mutableStateOf(false) }
+    val enabled = !editor && !sheet && !menu && !settings && connection.active != null
     LaunchedEffect(prefs.on(Option.Hide), enabled, locked, wake, panel, pad) {
         hidden = false
         if (prefs.on(Option.Hide) && enabled && !locked) {
@@ -83,7 +87,12 @@ fun RemoteScreen(
     }
 
     val bar: @Composable () -> Unit = {
-        if (locked) {
+        if (running != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SymbolButton(R.drawable.ic_stop, R.string.macro_stop, Modifier.size(48.dp),
+                    accent = true, onClick = controller::release)
+            }
+        } else if (locked) {
             val hint = stringResource(R.string.unlock)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_lock), hint,
@@ -164,30 +173,39 @@ fun RemoteScreen(
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (!bottom && !hidden) bar()
+            if (!bottom && (!hidden || running != null)) bar()
             OperationArea(Modifier.weight(1f).fillMaxWidth(), pad, panel, locked,
                 release = controller::release,
                 track = { size ->
                     PadSurface(
                         size, connection.active?.displayName,
-                        if (enabled) Modifier.trackpad(connection.session, connection.sensitivity, connection.zoom, prefs) {
+                        if (enabled) Modifier.trackpad(connection.session, connection.sensitivity, connection.zoom, prefs,
+                            binding = { model.gesture(connection.session, it) }) {
                             controller.pad(connection.session, it)
                         } else Modifier
                     ) { controller.release(); showSheet(true) }
                 },
                 content = { size ->
                     if (panel != null) key(panel, connection.session) {
-                        InputPanel(size.testTag(panel.name), panel, enabled,
-                            { controller.key(connection.session, it) },
-                            { controller.media(connection.session, it) })
+                        val presets: @Composable (Modifier) -> Unit = { modifier ->
+                            InputPanel(modifier, panel, enabled && running == null,
+                                { controller.key(connection.session, it) },
+                                { controller.media(connection.session, it) })
+                        }
+                        if (panel == Panel.MACRO) {
+                            MacroPanel(size.testTag(panel.name), model, connection.session,
+                                enabled && running == null, locked,
+                                { controller.release(); editor = true }, presets)
+                        } else presets(size.testTag(panel.name))
                     }
                 }
             )
-            if (bottom && !hidden) bar()
+            if (bottom && (!hidden || running != null)) bar()
         }
     }
 
-    if (hidden) {
+    if (editor) MacroEditor(model) { editor = false }
+    if (hidden && running == null) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(),
             contentAlignment = if (bottom) Alignment.BottomEnd else Alignment.TopEnd) {
             SymbolButton(R.drawable.ic_more_vert, R.string.menu, Modifier.size(48.dp)) {

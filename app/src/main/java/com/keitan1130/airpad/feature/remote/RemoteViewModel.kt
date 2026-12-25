@@ -1,6 +1,11 @@
 package com.keitan1130.airpad.feature.remote
 
 import android.app.Application
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import com.keitan1130.airpad.feature.macro.MacroStore
+import com.keitan1130.airpad.core.input.*
 import com.keitan1130.airpad.feature.settings.Option
 import com.keitan1130.airpad.feature.settings.Preferences
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +18,59 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val controller = BluetoothController(app)
 
     private val display = app.getSharedPreferences("display", 0)
+    private val assignments = MutableStateFlow(Gesture.entries.associateWith {
+        display.getString("gesture.$it", "").orEmpty()
+    })
+    val bindings = assignments.asStateFlow()
+
+    fun assign(gesture: Gesture, id: String) {
+        display.edit { putString("gesture.$gesture", id) }
+        assignments.value = assignments.value + (gesture to id)
+    }
+
+    fun gesture(session: Long, gesture: Gesture): Boolean {
+        val id = assignments.value[gesture].orEmpty()
+        if (id.isEmpty()) return false
+        val mouse = Button.entries.find { it.name == id }
+        val media = MediaKey.entries.find { it.name == id }
+        when {
+            mouse != null -> controller.pad(session, PadAction.Click(mouse))
+            media != null -> controller.media(session, media)
+            else -> macros.value.find { it.id == id }?.let { play(session, it) }
+        }
+        return true
+    }
+
+    private val store = MacroStore(app)
+    val macros = store.items
+    private val playing = MutableStateFlow<String?>(null)
+    val running = playing.asStateFlow()
+    private var job: Job? = null
+
+    fun save(item: Macro) {
+        val items = macros.value.toMutableList()
+        val index = items.indexOfFirst { it.id == item.id }
+        if (index < 0) items.add(item) else items[index] = item
+        store.save(items)
+    }
+
+    fun remove(item: Macro) {
+        assignments.value.filterValues { it == item.id }.keys.forEach { assign(it, "") }
+        store.save(macros.value - item)
+    }
+
+    fun play(session: Long, item: Macro) {
+        if (playing.value != null) return
+        playing.value = item.id
+        job = viewModelScope.launch {
+            try {
+                item.run { controller.key(session, it) }
+            } finally {
+                playing.value = null
+            }
+        }
+    }
+
     private val hostOptions = setOf(Option.Layout, Option.Os, Option.Orientation)
     private var hostId: String? = null
     private fun preferenceKey(option: Option): String {
@@ -51,6 +109,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val bottomBar = bottom.asStateFlow()
 
     init {
+        controller.onRelease = { job?.cancel() }
         controller.autoReconnect = state.value.on(Option.Reconnect)
     }
 

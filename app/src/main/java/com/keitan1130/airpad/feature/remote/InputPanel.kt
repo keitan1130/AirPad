@@ -1,8 +1,8 @@
 package com.keitan1130.airpad.feature.remote
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.platform.LocalView
-import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalContext
+import com.keitan1130.airpad.core.system.KeyFeedback
 import com.keitan1130.airpad.feature.settings.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -48,9 +48,10 @@ fun InputPanel(
     BoxWithConstraints(modifier) {
         val prefs = LocalPreferences.current
         val gap = prefs[Option.KeyGap].dp
-        val view = LocalView.current
+        val context = LocalContext.current
+        val feedback = remember(context) { KeyFeedback(context) }
         val send: (KeyStroke) -> Unit = {
-            if (prefs.on(Option.Haptic)) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (prefs.on(Option.Haptic)) feedback.pulse(prefs[Option.Strength])
             sendStroke(it)
         }
         val columns = keyColumns(maxWidth, gap)
