@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
     private val discovery = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { if (it.resultCode > 0) model.controller.pairing() }
+    ) { model.controller.discoveryResult(it.resultCode > 0) }
 
     private fun requestAccess(add: Boolean) {
         if (Build.VERSION.SDK_INT >= 31) {
@@ -91,13 +91,19 @@ class MainActivity : ComponentActivity() {
                 if (adding && connection.registered) {
                     adding = false
                     try {
-                        discovery.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE))
+                        model.controller.beginPairing()
+                        discovery.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                            .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120))
                     } catch (_: SecurityException) {
+                        model.controller.discoveryResult(false)
                         blocked = true
                     } catch (_: ActivityNotFoundException) {
                         model.controller.close(R.string.unsupported)
                     }
                 }
+            }
+            LaunchedEffect(connection.incoming) {
+                if (connection.incoming != null) sheet = true
             }
             val prefs by model.preferences.collectAsState()
             val active = connection.active != null

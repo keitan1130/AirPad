@@ -224,7 +224,7 @@ fun RemoteScreen(
                     R.string.disabled -> Button(onClick = bluetoothSettings) {
                         Text(stringResource(R.string.settings))
                     }
-                    R.string.failed, R.string.unsupported -> Button(onClick = controller::retry) {
+                    R.string.failed, R.string.unsupported, R.string.register_failed -> Button(onClick = controller::retry) {
                         Text(stringResource(R.string.retry))
                     }
                 }
@@ -246,6 +246,7 @@ fun RemoteScreen(
                                 controller.choose(host)
                                 showSheet(false)
                             }, modifier = Modifier.fillMaxWidth()) {
+                                if (host.id == connection.incoming) Icon(painterResource(R.drawable.ic_bluetooth_connected), null)
                                 Text(host.displayName.ifBlank { stringResource(R.string.unknown) } + " · " + host.id.takeLast(5))
                             }
                         }

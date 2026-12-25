@@ -25,6 +25,7 @@ data class Host(val id: String, val name: String, val alias: String = "", val fa
 }
 data class Connection(
     val status: Int = R.string.permission,
+    val incoming: String? = null,
     val hosts: List<Host> = emptyList(),
     val active: Host? = null,
     val registered: Boolean = false,
@@ -39,6 +40,7 @@ data class Connection(
 class BluetoothController(private val app: Application) {
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val prefs = app.getSharedPreferences("connection", 0)
+    private val pairingIntent = android.content.Intent(app, PairingService::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val defaultSpeed get() = PadSpeed.normalize(prefs.getFloat("defaultSpeed", 1f))
     private val state = MutableStateFlow(Connection(sensitivity = defaultSpeed))
@@ -106,7 +108,16 @@ class BluetoothController(private val app: Application) {
                 Host(it.address, it.name.orEmpty(), prefs.getString("alias.${it.address}", "").orEmpty(),
                     prefs.getBoolean("favorite.${it.address}", false))
             }.sortedWith(compareByDescending<Host> { it.favorite }.thenBy { it.displayName })
-            state.value = state.value.copy(hosts = hosts)
+            val connected = if (target == null && selected == null)
+                proxy?.connectedDevices?.firstOrNull()?.address else null
+            val incoming = hosts.firstOrNull { it.id == connected }?.id
+            val next = when {
+                incoming != null -> R.string.incoming
+                state.value.status == R.string.incoming -> R.string.ready
+                else -> state.value.status
+            }
+            state.value = state.value.copy(hosts = hosts.sortedByDescending { it.id == incoming },
+                incoming = incoming, status = next)
         }
     }
 
@@ -142,7 +153,7 @@ class BluetoothController(private val app: Application) {
                         BluetoothHidDevice.SUBCLASS1_COMBO, Hid.descriptor
                     )
                     if (!hid.registerApp(settings, null, null, app.mainExecutor, callback(token))) {
-                        close(R.string.failed)
+                        close(R.string.register_failed)
                     }
                 }
             }
@@ -156,7 +167,7 @@ class BluetoothController(private val app: Application) {
             close(R.string.unsupported)
         } else {
             handler.postDelayed({
-                if (token == generation && !state.value.registered) close(R.string.failed)
+                if (token == generation && !state.value.registered) close(R.string.register_failed)
             }, 10000)
         }
     }
@@ -165,7 +176,7 @@ class BluetoothController(private val app: Application) {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
             if (token != generation) return
             if (!registered) {
-                close(R.string.failed)
+                close(R.string.register_failed)
                 return
             }
             state.value = Connection(R.string.ready, registered = true, sensitivity = defaultSpeed)
@@ -183,6 +194,7 @@ class BluetoothController(private val app: Application) {
                 return
             }
             when (newState) {
+                BluetoothProfile.STATE_CONNECTING -> status(R.string.connecting)
                 BluetoothProfile.STATE_CONNECTED -> activate(device)
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     target = null
@@ -212,8 +224,9 @@ class BluetoothController(private val app: Application) {
         pending = false
         policy.resetAttempts()
         target = device
+        app.stopService(pairingIntent)
         state.value = state.value.copy(
-            status = R.string.connected, active = host, session = ++nextSession,
+            status = R.string.connected, active = host, incoming = null, session = ++nextSession,
             sensitivity = PadSpeed.normalize(prefs.getFloat("speed.${host.id}", defaultSpeed)),
             zoom = prefs.getBoolean("zoom.${host.id}", false),
             swipe = SwipeBinding.entries.getOrNull(prefs.getInt("swipe.${host.id}", 0)) ?: SwipeBinding.OFF
@@ -230,7 +243,11 @@ class BluetoothController(private val app: Application) {
             }
             return
         }
+        val incoming = state.value.incoming
         disconnect()
+        guarded {
+            if (incoming != null && incoming != host.id) adapter?.getRemoteDevice(incoming)?.let { proxy?.disconnect(it) }
+        }
         policy.select(host.id)
         prefs.edit { putString("selected", selected) }
         reconnect(manual = true)
@@ -258,17 +275,20 @@ class BluetoothController(private val app: Application) {
             }
             status(if (policy.attempts == 1) R.string.connecting else R.string.retrying)
             pending = true
-            hid.connect(device)
+            val accepted = hid.getConnectionState(device) == BluetoothProfile.STATE_CONNECTING || hid.connect(device)
             handler.postDelayed({
                 pending = false
-                if (target == null) retryLater()
-            }, 7000)
+                if (target == null && selected == address) guarded {
+                    if (hid.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) activate(device)
+                    else retryLater()
+                }
+            }, if (accepted) 7000L else 750L)
         }
     }
 
     private fun retryLater() {
         if (!autoReconnect) {
-            status(R.string.ready)
+            status(R.string.failed)
             return
         }
         if (!policy.canRetry() || !foreground) {
@@ -298,11 +318,24 @@ class BluetoothController(private val app: Application) {
         }
     }
 
-    fun pairing() {
-        if (state.value.registered && target == null) {
-            disconnect()
-            status(R.string.pairing)
+    fun beginPairing() {
+        if (!state.value.registered || target != null) return
+        disconnect()
+        status(R.string.pair_step)
+        try {
+            app.startForegroundService(pairingIntent)
+        } catch (_: IllegalStateException) {
+            // Foreground-service launch restricted. Continue pairing with the activity visible.
+        } catch (_: SecurityException) {
+            if (!permitted()) close(R.string.permission)
         }
+    }
+
+    fun discoveryResult(visible: Boolean) {
+        if (!visible) app.stopService(pairingIntent)
+        if (target != null || !state.value.registered) return
+        status(if (visible) R.string.pair_step else R.string.pair_cancel)
+        refresh()
     }
 
     fun retry() {
@@ -345,6 +378,7 @@ class BluetoothController(private val app: Application) {
 
     fun close(reason: Int = R.string.ready) {
         generation++
+        app.stopService(pairingIntent)
         handler.removeCallbacksAndMessages(null)
         pending = false
         policy.resetAttempts()

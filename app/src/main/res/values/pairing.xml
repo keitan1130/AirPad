@@ -1,0 +1,7 @@
+<resources>
+    <string name="pair_notice">Pairing with a PC</string>
+    <string name="pair_step">Open Bluetooth settings on your PC, pair this phone, then select the PC below.</string>
+    <string name="incoming">PC connected. Select the destination to enable input.</string>
+    <string name="pair_cancel">Visibility was not enabled. Tap Add to retry.</string>
+    <string name="register_failed">HID registration failed. Close other Bluetooth keyboard apps and retry.</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="pair_notice">PC とのペアリング中</string>
+    <string name="pair_step">PC の Bluetooth 設定でスマホとペアリングし、下の一覧から PC を選んでください。</string>
+    <string name="incoming">PC から接続されました。入力を有効にするには送信先を選んでください。</string>
+    <string name="pair_cancel">検出を許可できませんでした。「追加」で再試行できます。</string>
+    <string name="register_failed">HID 登録に失敗しました。他の Bluetooth キーボードアプリを閉じて再試行してください。</string>
+</resources>
