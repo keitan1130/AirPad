@@ -1,0 +1,66 @@
+package com.keitan1130.airpad
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import com.keitan1130.airpad.core.input.Button
+import com.keitan1130.airpad.core.input.KeyStroke
+import com.keitan1130.airpad.core.input.PadAction
+import com.keitan1130.airpad.feature.remote.InputPanel
+import com.keitan1130.airpad.feature.remote.Panel
+import com.keitan1130.airpad.feature.trackpad.trackpad
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class PadUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun pointerEventsReachRecognizer() {
+        val sent = mutableListOf<PadAction>()
+        compose.setContent {
+            Box(Modifier.fillMaxSize().testTag("pad").trackpad(1, 1f, false) { sent += it })
+        }
+        val pad = compose.onNodeWithTag("pad")
+        pad.performTouchInput { click() }
+        pad.performTouchInput {
+            down(0, centerLeft)
+            down(1, center)
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(PadAction.Click(Button.LEFT), PadAction.Click(Button.RIGHT)), sent)
+        }
+        pad.performTouchInput {
+            down(0, center)
+            down(1, centerRight)
+            moveBy(0, androidx.compose.ui.geometry.Offset(0f, -150f))
+            moveBy(1, androidx.compose.ui.geometry.Offset(0f, -150f))
+            up(0)
+            up(1)
+        }
+        compose.runOnIdle {
+            assertTrue(sent.drop(2).any { it is PadAction.Scroll })
+            assertFalse(sent.drop(2).any { it is PadAction.Click })
+        }
+    }
+
+    @Test fun keyboardSendsExactlyOnceAndConsumesShift() {
+        val sent = mutableListOf<KeyStroke>()
+        compose.setContent {
+            InputPanel(Modifier.fillMaxSize(), Panel.KEYBOARD, true, sent::add, {})
+        }
+        listOf("Shift", "N", "I", "H", "O", "N", "Space", "Enter").forEach {
+            compose.onNodeWithText(it).performScrollTo().performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(17,12,11,18,17,44,40), sent.map { it.usage })
+            assertEquals(listOf(2,0,0,0,0,0,0), sent.map { it.modifiers })
+        }
+    }
+}

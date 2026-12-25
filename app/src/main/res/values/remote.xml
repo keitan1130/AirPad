@@ -26,4 +26,21 @@
 
     <string name="speed">Sensitivity %1$d%%</string>
     <string name="zoom">Pinch (Ctrl + wheel)</string>
+    <string name="media">Media</string>
+    <string name="presentation">Presentation</string>
+    <string name="numpad">Numpad</string>
+    <string name="macro">Shortcuts</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="play_pause">Play / pause</string>
+    <string name="quieter">Volume −</string>
+    <string name="louder">Volume +</string>
+    <string name="mute">Mute</string>
+    <string name="convert">Convert</string>
+    <string name="nonconvert">Nonconvert</string>
+    <string name="number_row">Number row (ignore Num Lock)</string>
+    <string name="select_all">Select all</string>
+    <string name="copy_key">Copy</string>
+    <string name="paste_key">Paste</string>
+    <string name="undo_key">Undo</string>
 </resources>

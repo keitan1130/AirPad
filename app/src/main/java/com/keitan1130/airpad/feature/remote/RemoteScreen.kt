@@ -34,8 +34,13 @@ fun RemoteScreen(
 ) {
     val controller = model.controller
     var bottom by rememberSaveable { mutableStateOf(false) }
-    var keys by rememberSaveable { mutableStateOf(false) }
-    var pad by rememberSaveable { mutableStateOf(true) }
+    var layout by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(
+        save = { listOf(it.pad, it.current?.name.orEmpty(), it.last.name) },
+        restore = { PanelState(it[0] as Boolean, (it[1] as String).takeIf(String::isNotEmpty)?.let(Panel::valueOf),
+            Panel.valueOf(it[2] as String)) }
+    )) { mutableStateOf(PanelState()) }
+    val pad = layout.pad
+    val panel = layout.current
     var menu by remember { mutableStateOf(false) }
     val enabled = !sheet && !menu && connection.active != null
 
@@ -52,12 +57,11 @@ fun RemoteScreen(
             )
             Tool(R.drawable.ic_touchpad_mouse, R.string.pad, pad) {
                 controller.release()
-                pad = !pad
-                if (!pad) keys = true
+                layout = layout.togglePad()
             }
-            Tool(R.drawable.ic_keyboard, R.string.keyboard, keys) {
+            Tool(R.drawable.ic_keyboard, R.string.keyboard, panel == Panel.KEYBOARD) {
                 controller.release()
-                keys = !keys || !pad
+                layout = layout.select(Panel.KEYBOARD)
             }
             Box {
                 Tool(R.drawable.ic_more_vert, R.string.menu, menu) {
@@ -65,6 +69,12 @@ fun RemoteScreen(
                     menu = true
                 }
                 DropdownMenu(menu, { menu = false }) {
+                    Panel.entries.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(item.title)) },
+                            onClick = { layout = layout.select(item); menu = false }
+                        )
+                    }
                     if (connection.active != null) {
                         var gain by remember(connection.active) { mutableFloatStateOf(connection.sensitivity) }
                         Column(Modifier.width(232.dp).padding(horizontal = 16.dp)) {
@@ -110,15 +120,22 @@ fun RemoteScreen(
                         }
                     }
                 }
+                val content: @Composable (Modifier) -> Unit = { size ->
+                    if (panel != null) key(panel, connection.session) {
+                        InputPanel(size, panel, enabled,
+                            { controller.key(connection.session, it) },
+                            { controller.media(connection.session, it) })
+                    }
+                }
                 if (maxWidth > maxHeight) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (pad) track(Modifier.weight(1f).fillMaxHeight())
-                        if (keys) Letters(Modifier.weight(1f).fillMaxHeight(), enabled, controller::letter)
+                        content(Modifier.weight(1f).fillMaxHeight())
                     }
                 } else {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (pad) track(Modifier.weight(1f).fillMaxWidth())
-                        if (keys) Letters(Modifier.weight(1f).fillMaxWidth(), enabled, controller::letter)
+                        content(Modifier.weight(1f).fillMaxWidth())
                     }
                 }
             }
@@ -192,27 +209,6 @@ private fun Tool(icon: Int, label: Int, selected: Boolean, onClick: () -> Unit) 
             checked = selected, onCheckedChange = { onClick() }, modifier = Modifier.size(48.dp)
         ) {
             Icon(painterResource(icon), name)
-        }
-    }
-}
-
-@Composable
-private fun Letters(modifier: Modifier, enabled: Boolean, send: (Char) -> Unit) {
-    BoxWithConstraints(modifier) {
-        val columns = (maxWidth / 52.dp).toInt().coerceIn(1, 10)
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            "qwertyuiopasdfghjklzxcvbnm".chunked(columns).forEach { letters ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    letters.forEach { key ->
-                        FilledTonalButton(
-                            onClick = { send(key) }, enabled = enabled,
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) { Text(key.uppercase()) }
-                    }
-                    if (letters.length < columns) Spacer(Modifier.weight((columns - letters.length).toFloat()))
-                }
-            }
         }
     }
 }

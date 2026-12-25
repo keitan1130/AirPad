@@ -11,6 +11,8 @@ import android.os.Looper
 import androidx.core.content.edit
 import com.keitan1130.airpad.R
 import com.keitan1130.airpad.core.input.PadAction
+import com.keitan1130.airpad.core.input.KeyStroke
+import com.keitan1130.airpad.core.input.MediaKey
 import com.keitan1130.airpad.core.hid.Hid
 import com.keitan1130.airpad.core.hid.InputDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -295,8 +297,12 @@ class BluetoothController(private val app: Application) {
         }
     }
 
-    fun letter(key: Char) {
-        if (foreground && target != null) guarded { input.letter(key) }
+    fun key(session: Long, stroke: KeyStroke) {
+        if (foreground && target != null && session == state.value.session) guarded { input.key(stroke) }
+    }
+
+    fun media(session: Long, key: MediaKey) {
+        if (foreground && target != null && session == state.value.session) guarded { input.media(key) }
     }
 
     fun release() = guarded { input.release() }

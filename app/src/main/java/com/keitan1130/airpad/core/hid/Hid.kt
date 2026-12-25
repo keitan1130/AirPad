@@ -1,5 +1,7 @@
 package com.keitan1130.airpad.core.hid
 
+import com.keitan1130.airpad.core.input.KeyStroke
+import com.keitan1130.airpad.core.input.MediaKey
 import com.keitan1130.airpad.core.input.Button
 import com.keitan1130.airpad.core.input.PadAction
 
@@ -90,9 +92,17 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
 
     fun click() = pad(PadAction.Click(Button.LEFT))
 
-    fun letter(key: Char) {
-        require(key in 'a'..'z')
-        pulse(Hid.KEYBOARD, Hid.neutral(Hid.KEYBOARD).apply { this[2] = (4 + (key - 'a')).toByte() })
+    fun letter(key: Char) = key(KeyStroke.letter(key))
+
+    fun key(stroke: KeyStroke) {
+        pulse(Hid.KEYBOARD, Hid.neutral(Hid.KEYBOARD).apply {
+            this[0] = stroke.modifiers.toByte()
+            this[2] = stroke.usage.toByte()
+        })
+    }
+
+    fun media(key: MediaKey) {
+        pulse(Hid.CONSUMER, byteArrayOf(key.usage.toByte(), (key.usage shr 8).toByte()))
     }
 
     private fun pulse(id: Int, bytes: ByteArray) {

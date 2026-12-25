@@ -26,4 +26,21 @@
 
     <string name="speed">感度 %1$d%%</string>
     <string name="zoom">ピンチ（Ctrl＋ホイール）</string>
+    <string name="media">メディア</string>
+    <string name="presentation">発表</string>
+    <string name="numpad">テンキー</string>
+    <string name="macro">ショートカット</string>
+    <string name="previous">前へ</string>
+    <string name="next">次へ</string>
+    <string name="play_pause">再生・一時停止</string>
+    <string name="quieter">音量−</string>
+    <string name="louder">音量＋</string>
+    <string name="mute">消音</string>
+    <string name="convert">変換</string>
+    <string name="nonconvert">無変換</string>
+    <string name="number_row">数字列を使用（Num Lock の影響なし）</string>
+    <string name="select_all">全選択</string>
+    <string name="copy_key">コピー</string>
+    <string name="paste_key">貼り付け</string>
+    <string name="undo_key">元に戻す</string>
 </resources>
