@@ -24,4 +24,6 @@
     <string name="allow">許可</string>
     <string name="unknown">登録済み端末</string>
 
+    <string name="speed">感度 %1$d%%</string>
+    <string name="zoom">ピンチ（Ctrl＋ホイール）</string>
 </resources>

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.edit
 import com.keitan1130.airpad.R
+import com.keitan1130.airpad.core.input.PadAction
 import com.keitan1130.airpad.core.hid.Hid
 import com.keitan1130.airpad.core.hid.InputDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,10 @@ data class Connection(
     val status: Int = R.string.permission,
     val hosts: List<Host> = emptyList(),
     val active: Host? = null,
-    val registered: Boolean = false
+    val registered: Boolean = false,
+    val session: Long = 0,
+    val sensitivity: Float = 1f,
+    val zoom: Boolean = false
 )
 
 // Controller entry points and platform callbacks are serialized on the main looper.
@@ -39,6 +43,7 @@ class BluetoothController(private val app: Application) {
     private var generation = 0
     private var foreground = false
     private var pending = false
+    private var nextSession = 0L
 
     private val input = InputDispatcher { id, data ->
         target?.let { device ->
@@ -77,6 +82,7 @@ class BluetoothController(private val app: Application) {
     fun pause() {
         foreground = false
         release()
+        if (target != null) state.value = state.value.copy(session = ++nextSession)
     }
 
     fun refresh() = guarded {
@@ -180,7 +186,11 @@ class BluetoothController(private val app: Application) {
         pending = false
         policy.resetAttempts()
         target = device
-        state.value = state.value.copy(status = R.string.connected, active = host)
+        state.value = state.value.copy(
+            status = R.string.connected, active = host, session = ++nextSession,
+            sensitivity = prefs.getFloat("speed.${host.id}", 1f),
+            zoom = prefs.getBoolean("zoom.${host.id}", false)
+        )
         release()
     }
 
@@ -269,12 +279,20 @@ class BluetoothController(private val app: Application) {
         resume()
     }
 
-    fun move(dx: Float, dy: Float) {
-        if (foreground && target != null) guarded { input.move(dx, dy) }
+    fun configurePad(speed: Float, zoom: Boolean) {
+        val host = state.value.active ?: return
+        val gain = speed.coerceIn(.5f, 3f)
+        prefs.edit {
+            putFloat("speed.${host.id}", gain)
+            putBoolean("zoom.${host.id}", zoom)
+        }
+        state.value = state.value.copy(sensitivity = gain, zoom = zoom)
     }
 
-    fun click() {
-        if (foreground && target != null) guarded { input.click() }
+    fun pad(session: Long, action: PadAction) {
+        if (foreground && target != null && session == state.value.session) {
+            guarded { input.pad(action) }
+        }
     }
 
     fun letter(key: Char) {

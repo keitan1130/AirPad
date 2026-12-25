@@ -3,7 +3,7 @@
 package com.keitan1130.airpad.feature.remote
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.*
+import com.keitan1130.airpad.feature.trackpad.trackpad
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +65,22 @@ fun RemoteScreen(
                     menu = true
                 }
                 DropdownMenu(menu, { menu = false }) {
+                    if (connection.active != null) {
+                        var gain by remember(connection.active) { mutableFloatStateOf(connection.sensitivity) }
+                        Column(Modifier.width(232.dp).padding(horizontal = 16.dp)) {
+                            Text(stringResource(R.string.speed, (gain * 100).roundToInt()))
+                            Slider(
+                                value = gain, onValueChange = { gain = it },
+                                valueRange = .5f..3f, steps = 24,
+                                onValueChangeFinished = { controller.configurePad(gain, connection.zoom) }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.zoom)) },
+                            trailingIcon = { Switch(checked = connection.zoom, onCheckedChange = null) },
+                            onClick = { controller.configurePad(gain, !connection.zoom) }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (bottom) R.string.above else R.string.below)) },
                         onClick = { bottom = !bottom; menu = false }
@@ -80,18 +96,12 @@ fun RemoteScreen(
                 val track: @Composable (Modifier) -> Unit = { modifier ->
                     Box(
                         modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
-                            .pointerInput(enabled, connection.active) {
-                                if (enabled) detectTapGestures { controller.click() }
-                            }
-                            .pointerInput(enabled, connection.active) {
-                                if (enabled) detectDragGestures(
-                                    onDragCancel = controller::release,
-                                    onDragEnd = controller::release
-                                ) { change, delta ->
-                                    change.consume()
-                                    controller.move(delta.x, delta.y)
-                                }
-                            },
+                            .then(
+                                if (enabled) Modifier.trackpad(
+                                    connection.session, connection.sensitivity, connection.zoom
+                                ) { controller.pad(connection.session, it) }
+                                else Modifier
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (enabled) Text(stringResource(R.string.hint))

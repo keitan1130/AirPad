@@ -24,4 +24,6 @@
     <string name="allow">Allow</string>
     <string name="unknown">Paired device</string>
 
+    <string name="speed">Sensitivity %1$d%%</string>
+    <string name="zoom">Pinch (Ctrl + wheel)</string>
 </resources>

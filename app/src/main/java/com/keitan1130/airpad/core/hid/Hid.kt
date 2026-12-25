@@ -1,5 +1,8 @@
 package com.keitan1130.airpad.core.hid
 
+import com.keitan1130.airpad.core.input.Button
+import com.keitan1130.airpad.core.input.PadAction
+
 object Hid {
     const val MOUSE = 1
     const val KEYBOARD = 2
@@ -34,6 +37,45 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
     private var x = 0f
     private var y = 0f
 
+    private var buttons: Byte = 0
+
+    fun pad(action: PadAction) {
+        when (action) {
+            is PadAction.Move -> move(action.dx, action.dy)
+            is PadAction.Click -> pulse(Hid.MOUSE, byteArrayOf(action.button.mask.toByte(), 0, 0, 0, 0))
+            PadAction.DragStart -> {
+                buttons = Button.LEFT.mask.toByte()
+                send(Hid.MOUSE, byteArrayOf(buttons, 0, 0, 0, 0))
+            }
+            PadAction.DragEnd -> {
+                reset()
+                send(Hid.MOUSE, Hid.neutral(Hid.MOUSE))
+            }
+            is PadAction.Scroll -> scroll(action.wheel, action.pan)
+            is PadAction.Zoom -> {
+                send(Hid.KEYBOARD, byteArrayOf(1, 0, 0, 0, 0, 0, 0, 0))
+                try {
+                    scroll(action.steps, 0)
+                } finally {
+                    send(Hid.KEYBOARD, Hid.neutral(Hid.KEYBOARD))
+                }
+            }
+            PadAction.Cancel -> release()
+        }
+    }
+
+    private fun scroll(wheel: Int, pan: Int) {
+        var vertical = wheel
+        var horizontal = pan
+        while (vertical != 0 || horizontal != 0) {
+            val v = vertical.coerceIn(-127, 127)
+            val h = horizontal.coerceIn(-127, 127)
+            send(Hid.MOUSE, byteArrayOf(buttons, 0, 0, v.toByte(), h.toByte()))
+            vertical -= v
+            horizontal -= h
+        }
+    }
+
     fun move(dx: Float, dy: Float) {
         x += dx
         y += dy
@@ -42,11 +84,11 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
             val sy = y.toInt().coerceIn(-127, 127)
             x -= sx
             y -= sy
-            send(Hid.MOUSE, byteArrayOf(0, sx.toByte(), sy.toByte(), 0, 0))
+            send(Hid.MOUSE, byteArrayOf(buttons, sx.toByte(), sy.toByte(), 0, 0))
         }
     }
 
-    fun click() = pulse(Hid.MOUSE, byteArrayOf(1, 0, 0, 0, 0))
+    fun click() = pad(PadAction.Click(Button.LEFT))
 
     fun letter(key: Char) {
         require(key in 'a'..'z')
@@ -59,6 +101,7 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
     }
 
     fun reset() {
+        buttons = 0
         x = 0f
         y = 0f
     }
