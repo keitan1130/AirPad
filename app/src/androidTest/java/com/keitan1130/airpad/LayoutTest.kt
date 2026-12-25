@@ -24,7 +24,8 @@ class LayoutTest {
     private fun tool(label: Int) = compose.onNodeWithContentDescription(compose.activity.getString(label))
     private fun item(label: Int) {
         tool(R.string.menu).performClick()
-        compose.onNodeWithText(compose.activity.getString(label)).performScrollTo().performClick()
+        compose.onNode(hasContentDescription(compose.activity.getString(label)) and hasAnyAncestor(isPopup()))
+            .performClick()
         compose.waitForIdle()
     }
 
@@ -65,6 +66,44 @@ class LayoutTest {
             }
         }
         assertEquals(initial, model.bottomBar.value)
+    }
+
+    @Test fun compactMediaUsesOneRowAndRestoresResize() {
+        val model = RemoteViewModel(compose.activity.application)
+        val connection = Connection(R.string.connected, active = Host("test", "Test"))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            AirPadTheme { RemoteScreen(model, connection, false, {}, false, {}, {}) }
+        }
+        tool(R.string.media).performClick()
+        val keys = compose.onNodeWithTag(Panel.MEDIA.name)
+        keys.assertHeightIsAtLeast(48.dp)
+        val start = keys.fetchSemanticsNode().boundsInRoot.height
+        val density = compose.activity.resources.displayMetrics.density
+        assertTrue(start <= 64 * density)
+        val first = tool(R.string.previous).fetchSemanticsNode().boundsInRoot
+        val last = tool(R.string.louder).fetchSemanticsNode().boundsInRoot
+        assertEquals(first.center.y, last.center.y, 1f)
+        compose.onNodeWithTag("divider").performTouchInput {
+            swipe(center, center.copy(y = center.y - 90 * density))
+        }
+        val resized = keys.fetchSemanticsNode().boundsInRoot.height
+        assertTrue(resized > start)
+        tool(R.string.pad).performClick()
+        tool(R.string.pad).performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(resized, keys.fetchSemanticsNode().boundsInRoot.height, 1f)
+    }
+
+    @Test fun englishAndJapaneseControlNames() {
+        val context = compose.activity
+        fun label(locale: java.util.Locale): String {
+            val config = android.content.res.Configuration(context.resources.configuration)
+            config.setLocale(locale)
+            return context.createConfigurationContext(config).getString(R.string.play_pause)
+        }
+        assertEquals("Play / pause", label(java.util.Locale.ENGLISH))
+        assertEquals("再生・一時停止", label(java.util.Locale.JAPANESE))
     }
 
     @Test fun lockSurvivesRestoreAndLongPressUnlocks() {

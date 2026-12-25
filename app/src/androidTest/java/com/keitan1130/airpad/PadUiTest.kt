@@ -55,9 +55,14 @@ class PadUiTest {
         compose.setContent {
             InputPanel(Modifier.fillMaxSize(), Panel.KEYBOARD, true, sent::add, {})
         }
-        listOf("Shift", "N", "I", "H", "O", "N", "Space", "Enter").forEach {
+        fun tapIcon(label: Int) = compose.onNodeWithContentDescription(compose.activity.getString(label))
+            .performScrollTo().performClick()
+        tapIcon(R.string.shift)
+        listOf("N", "I", "H", "O", "N").forEach {
             compose.onNodeWithText(it).performScrollTo().performClick()
         }
+        tapIcon(R.string.space)
+        tapIcon(R.string.enter)
         compose.runOnIdle {
             assertEquals(listOf(17,12,11,18,17,44,40), sent.map { it.usage })
             assertEquals(listOf(2,0,0,0,0,0,0), sent.map { it.modifiers })
