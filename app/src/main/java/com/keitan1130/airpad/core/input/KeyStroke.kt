@@ -18,6 +18,16 @@ data class KeyStroke(val usage: Int, val modifiers: Int = 0) {
     }
 }
 
+enum class SwipeBinding {
+    OFF, HISTORY, TABS;
+
+    fun stroke(right: Boolean): KeyStroke? = when (this) {
+        OFF -> null
+        HISTORY -> KeyStroke(if (right) 79 else 80, 4)
+        TABS -> KeyStroke(if (right) 78 else 75, 1)
+    }
+}
+
 enum class MediaKey(val usage: Int) {
     PREVIOUS(0xB6), PLAY_PAUSE(0xCD), NEXT(0xB5),
     QUIETER(0xEA), MUTE(0xE2), LOUDER(0xE9)

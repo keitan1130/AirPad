@@ -1,6 +1,7 @@
 package com.keitan1130.airpad.core.hid
 
 import com.keitan1130.airpad.core.input.KeyStroke
+import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.core.input.MediaKey
 import com.keitan1130.airpad.core.input.Button
 import com.keitan1130.airpad.core.input.PadAction
@@ -41,7 +42,7 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
 
     private var buttons: Byte = 0
 
-    fun pad(action: PadAction) {
+    fun pad(action: PadAction, binding: SwipeBinding = SwipeBinding.OFF) {
         when (action) {
             is PadAction.Move -> move(action.dx, action.dy)
             is PadAction.Click -> pulse(Hid.MOUSE, byteArrayOf(action.button.mask.toByte(), 0, 0, 0, 0))
@@ -62,6 +63,7 @@ class InputDispatcher(private val send: (Int, ByteArray) -> Unit) {
                     send(Hid.KEYBOARD, Hid.neutral(Hid.KEYBOARD))
                 }
             }
+            is PadAction.Swipe -> binding.stroke(action.right)?.let(::key)
             PadAction.Cancel -> release()
         }
     }

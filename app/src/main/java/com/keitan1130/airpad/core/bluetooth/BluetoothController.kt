@@ -12,6 +12,7 @@ import androidx.core.content.edit
 import com.keitan1130.airpad.R
 import com.keitan1130.airpad.core.input.PadAction
 import com.keitan1130.airpad.core.input.KeyStroke
+import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.core.input.MediaKey
 import com.keitan1130.airpad.core.hid.Hid
 import com.keitan1130.airpad.core.hid.InputDispatcher
@@ -26,7 +27,8 @@ data class Connection(
     val registered: Boolean = false,
     val session: Long = 0,
     val sensitivity: Float = 1f,
-    val zoom: Boolean = false
+    val zoom: Boolean = false,
+    val swipe: SwipeBinding = SwipeBinding.OFF
 )
 
 // Controller entry points and platform callbacks are serialized on the main looper.
@@ -191,7 +193,8 @@ class BluetoothController(private val app: Application) {
         state.value = state.value.copy(
             status = R.string.connected, active = host, session = ++nextSession,
             sensitivity = prefs.getFloat("speed.${host.id}", 1f),
-            zoom = prefs.getBoolean("zoom.${host.id}", false)
+            zoom = prefs.getBoolean("zoom.${host.id}", false),
+            swipe = SwipeBinding.entries.getOrNull(prefs.getInt("swipe.${host.id}", 0)) ?: SwipeBinding.OFF
         )
         release()
     }
@@ -281,19 +284,20 @@ class BluetoothController(private val app: Application) {
         resume()
     }
 
-    fun configurePad(speed: Float, zoom: Boolean) {
+    fun configurePad(speed: Float, zoom: Boolean, swipe: SwipeBinding = state.value.swipe) {
         val host = state.value.active ?: return
         val gain = speed.coerceIn(.5f, 3f)
         prefs.edit {
             putFloat("speed.${host.id}", gain)
             putBoolean("zoom.${host.id}", zoom)
+            putInt("swipe.${host.id}", swipe.ordinal)
         }
-        state.value = state.value.copy(sensitivity = gain, zoom = zoom)
+        state.value = state.value.copy(sensitivity = gain, zoom = zoom, swipe = swipe)
     }
 
     fun pad(session: Long, action: PadAction) {
         if (foreground && target != null && session == state.value.session) {
-            guarded { input.pad(action) }
+            guarded { input.pad(action, state.value.swipe) }
         }
     }
 

@@ -3,6 +3,9 @@
 package com.keitan1130.airpad.feature.remote
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.activity.compose.BackHandler
+import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.feature.trackpad.trackpad
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,7 +37,12 @@ fun RemoteScreen(
     bluetoothSettings: () -> Unit
 ) {
     val controller = model.controller
-    var bottom by rememberSaveable { mutableStateOf(false) }
+    val bottom by model.bottomBar.collectAsState()
+    var locked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(connection.active) {
+        if (connection.active == null) locked = false
+    }
+    BackHandler(enabled = locked) { controller.release() }
     var layout by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(
         save = { listOf(it.pad, it.current?.name.orEmpty(), it.last.name) },
         restore = { PanelState(it[0] as Boolean, (it[1] as String).takeIf(String::isNotEmpty)?.let(Panel::valueOf),
@@ -44,7 +53,21 @@ fun RemoteScreen(
     var menu by remember { mutableStateOf(false) }
     val enabled = !sheet && !menu && connection.active != null
 
-    val bar: @Composable () -> Unit = {
+    val bar: @Composable () -> Unit = bar@{
+        if (locked) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val hint = stringResource(R.string.unlock)
+                Icon(
+                    painterResource(R.drawable.ic_lock), hint,
+                    Modifier.size(48.dp).combinedClickable(
+                        onClick = {}, onLongClickLabel = hint,
+                        onLongClick = { controller.release(); locked = false }
+                    ).padding(12.dp)
+                )
+                Text(hint, style = MaterialTheme.typography.labelLarge)
+            }
+            return@bar
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Tool(R.drawable.ic_bluetooth, R.string.connect, connection.active != null) {
                 controller.release()
@@ -76,6 +99,10 @@ fun RemoteScreen(
                         )
                     }
                     if (connection.active != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.lock)) },
+                            onClick = { menu = false; locked = true }
+                        )
                         var gain by remember(connection.active) { mutableFloatStateOf(connection.sensitivity) }
                         Column(Modifier.width(232.dp).padding(horizontal = 16.dp)) {
                             Text(stringResource(R.string.speed, (gain * 100).roundToInt()))
@@ -90,10 +117,23 @@ fun RemoteScreen(
                             trailingIcon = { Switch(checked = connection.zoom, onCheckedChange = null) },
                             onClick = { controller.configurePad(gain, !connection.zoom) }
                         )
+                        val binding = when (connection.swipe) {
+                            SwipeBinding.OFF -> R.string.off
+                            SwipeBinding.HISTORY -> R.string.history
+                            SwipeBinding.TABS -> R.string.tabs
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.swipe, stringResource(binding))) },
+                            onClick = {
+                                val options = SwipeBinding.entries
+                                controller.configurePad(gain, connection.zoom,
+                                    options[(connection.swipe.ordinal + 1) % options.size])
+                            }
+                        )
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (bottom) R.string.above else R.string.below)) },
-                        onClick = { bottom = !bottom; menu = false }
+                        onClick = { model.moveBar(); menu = false }
                     )
                 }
             }
@@ -105,7 +145,7 @@ fun RemoteScreen(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val track: @Composable (Modifier) -> Unit = { modifier ->
                     Box(
-                        modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
+                        modifier.testTag("trackpad").background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
                             .then(
                                 if (enabled) Modifier.trackpad(
                                     connection.session, connection.sensitivity, connection.zoom
@@ -122,7 +162,7 @@ fun RemoteScreen(
                 }
                 val content: @Composable (Modifier) -> Unit = { size ->
                     if (panel != null) key(panel, connection.session) {
-                        InputPanel(size, panel, enabled,
+                        InputPanel(size.testTag(panel.name), panel, enabled,
                             { controller.key(connection.session, it) },
                             { controller.media(connection.session, it) })
                     }

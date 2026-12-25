@@ -44,13 +44,14 @@ JIS/US の全キー、編集できるマクロ、バー編集、発表タイマ�
 | 長押しして離す・2本指タップ | 右クリック |
 | 2本指を同じ方向へ動かす | 縦横スクロール |
 | 3本指タップ | 中クリック |
+| 3本指の左右移動 | 接続先別にオフ・履歴（Alt＋矢印）・タブ（Ctrl＋PgUp/PgDn）を切替 |
 | ピンチ | 有効時のみ Ctrl＋ホイール。対応はPC側のアプリによります |
 
 接続後に「メニュー」で感度（50〜300%）とピンチを接続先別に設定できます。初期値は100%とオフです。スクロール中に指を減らした場合はいったん全指を離します。複数指の操作感、回転中のドラッグ解除、接続先ごとの復元は実機未確認です。
 
 設計時に [Open Bluetooth Keyboard and Mouse の TouchpadView](https://github.com/0xrushi/Open-Bluetooth-Keyboard-And-Mouse/blob/master/app/src/main/java/io/github/rushic24/btremote/ui/TouchpadView.kt) の移動量の蓄積と縦横ホイール処理を参照しました。
 
-接続先の識別子を再接続用にアプリ内に保存します。「切断」で自動再接続を停止します。入力履歴は保存しません。バーの位置は画面回転時に維持しますが、再起動後の保存は未実装です。
+接続先の識別子を再接続用にアプリ内に保存します。「切断」で自動再接続を停止します。入力履歴は保存しません。「上へ／下へ」で変更したバー位置は再起動後も保持します。接続後にメニューで「操作ロック」を選ぶと、パッドと表示中のパネルだけを使えます。鍵を長押しすると解除します。Android のホーム操作は制限しません。
 
 アイコンは Google の [Material Symbols Rounded](https://developers.google.com/fonts/docs/material_symbols) を VectorDrawable に変換しています。[Apache License 2.0](app/src/main/assets/MaterialSymbols-LICENSE.txt) を APK に同梱しています。
 

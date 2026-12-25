@@ -12,6 +12,7 @@ sealed interface PadAction {
     data object DragEnd : PadAction
     data class Scroll(val wheel: Int, val pan: Int) : PadAction
     data class Zoom(val steps: Int) : PadAction
+    data class Swipe(val right: Boolean) : PadAction
     data object Cancel : PadAction
 }
 
@@ -24,7 +25,7 @@ class GestureRecognizer(
     private val zoomEnabled: Boolean,
     private val emit: (PadAction) -> Unit
 ) {
-    private enum class Mode { TAP, MOVE, DRAG, SCROLL, ZOOM, IGNORE }
+    private enum class Mode { TAP, MOVE, DRAG, SCROLL, ZOOM, SWIPE, IGNORE }
 
     private var mode = Mode.TAP
     private var count = 0
@@ -83,7 +84,7 @@ class GestureRecognizer(
                 mode = when {
                     count < peak -> Mode.IGNORE
                     count == 2 -> Mode.SCROLL
-                    count == 3 -> Mode.IGNORE
+                    count == 3 -> Mode.SWIPE
                     second -> {
                         emit(PadAction.DragStart)
                         Mode.DRAG
@@ -113,6 +114,14 @@ class GestureRecognizer(
                 wheel -= vertical
                 pan -= horizontal
                 if (vertical != 0 || horizontal != 0) emit(PadAction.Scroll(vertical, horizontal))
+            }
+            Mode.SWIPE -> {
+                if (travel >= 48f) {
+                    if (abs(x - originX) > abs(y - originY) * 1.5f) {
+                        emit(PadAction.Swipe(x > originX))
+                    }
+                    mode = Mode.IGNORE
+                }
             }
             Mode.ZOOM -> {
                 val steps = (stretch / 32f).toInt()

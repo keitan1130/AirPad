@@ -43,4 +43,10 @@
     <string name="copy_key">コピー</string>
     <string name="paste_key">貼り付け</string>
     <string name="undo_key">元に戻す</string>
+    <string name="lock">操作ロック</string>
+    <string name="unlock">鍵を長押しで解除</string>
+    <string name="swipe">3本指 ↔ %1$s</string>
+    <string name="off">オフ</string>
+    <string name="history">履歴（Alt＋矢印）</string>
+    <string name="tabs">タブ（Ctrl＋PgUp/PgDn）</string>
 </resources>

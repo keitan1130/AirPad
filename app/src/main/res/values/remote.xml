@@ -43,4 +43,10 @@
     <string name="copy_key">Copy</string>
     <string name="paste_key">Paste</string>
     <string name="undo_key">Undo</string>
+    <string name="lock">Lock controls</string>
+    <string name="unlock">Hold the lock to unlock</string>
+    <string name="swipe">Three fingers ↔ %1$s</string>
+    <string name="off">Off</string>
+    <string name="history">History (Alt + arrows)</string>
+    <string name="tabs">Tabs (Ctrl + PgUp/PgDn)</string>
 </resources>

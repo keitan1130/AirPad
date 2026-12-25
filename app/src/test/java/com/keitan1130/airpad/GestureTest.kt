@@ -2,6 +2,7 @@ package com.keitan1130.airpad
 
 import com.keitan1130.airpad.core.hid.InputDispatcher
 import com.keitan1130.airpad.core.input.GestureRecognizer
+import com.keitan1130.airpad.core.input.SwipeBinding
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -91,6 +92,21 @@ class GestureTest {
         assertEquals(1, packets.first()[1])
         assertEquals(1, packets[1][4])
         assertTrue(packets.last().drop(1).all { it == 0 })
+    }
+
+    @Test fun threeFingerSwipeIsOptInAndFiresOncePerGesture() {
+        for (binding in SwipeBinding.entries) {
+            val recognizer = GestureRecognizer(4f, 300, 500, 1f, false) { input.pad(it, binding) }
+            recognizer.frame(0, 1)
+            recognizer.frame(30, 2)
+            recognizer.frame(40, 3)
+            recognizer.frame(60, 3, 12f)
+            recognizer.frame(90, 3, 52f)
+            recognizer.frame(120, 3, 110f)
+            recognizer.frame(150, 0)
+        }
+        assertEquals(listOf(79,0,78,0), packets.map { it[3] })
+        assertEquals(listOf(4,0,1,0), packets.map { it[1] })
     }
 
     @Test fun secondFingerEndsDragBeforeFurtherMovement() {
