@@ -1,0 +1,27 @@
+<resources>
+    <string name="unsupported">この端末では Bluetooth HID を利用できません</string>
+    <string name="permission">接続には付近のデバイスの許可が必要です</string>
+    <string name="disabled">設定で Bluetooth をオンにしてください</string>
+    <string name="registering">HID 登録中…</string>
+    <string name="ready">接続先を選択してください</string>
+    <string name="pairing">PC からペアリング後、ここで選択してください</string>
+    <string name="connecting">接続中…</string>
+    <string name="retrying">再接続中…</string>
+    <string name="connected">接続済み</string>
+    <string name="failed">接続失敗。Bluetooth を確認して再試行してください</string>
+    <string name="connect">接続</string>
+    <string name="add">追加</string>
+    <string name="disconnect">切断</string>
+    <string name="retry">再試行</string>
+    <string name="settings">設定</string>
+    <string name="keyboard">キー</string>
+    <string name="pad">パッド</string>
+    <string name="menu">メニュー</string>
+    <string name="above">上へ</string>
+    <string name="below">下へ</string>
+    <string name="hint">スライドで移動・タップでクリック</string>
+    <string name="explain">マウスとキーボードとして PC に接続するため、付近のデバイスを許可してください。追加時は一時的にスマホを検出可能にします。</string>
+    <string name="allow">許可</string>
+    <string name="unknown">登録済み端末</string>
+
+</resources>

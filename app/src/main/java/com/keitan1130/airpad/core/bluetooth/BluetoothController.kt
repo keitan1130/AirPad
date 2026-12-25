@@ -1,0 +1,307 @@
+package com.keitan1130.airpad.core.bluetooth
+
+import android.Manifest.permission.BLUETOOTH_CONNECT
+import android.annotation.SuppressLint
+import android.app.Application
+import android.bluetooth.*
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.edit
+import com.keitan1130.airpad.R
+import com.keitan1130.airpad.core.hid.Hid
+import com.keitan1130.airpad.core.hid.InputDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Host(val id: String, val name: String)
+data class Connection(
+    val status: Int = R.string.permission,
+    val hosts: List<Host> = emptyList(),
+    val active: Host? = null,
+    val registered: Boolean = false
+)
+
+// Controller entry points and platform callbacks are serialized on the main looper.
+@SuppressLint("MissingPermission")
+class BluetoothController(private val app: Application) {
+    private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+    private val prefs = app.getSharedPreferences("connection", 0)
+    private val handler = Handler(Looper.getMainLooper())
+    private val state = MutableStateFlow(Connection())
+    val connection = state.asStateFlow()
+    private var proxy: BluetoothHidDevice? = null
+    private var listener: BluetoothProfile.ServiceListener? = null
+    private var target: BluetoothDevice? = null
+    private val policy = ReconnectPolicy(prefs.getString("selected", null))
+    private val selected get() = policy.selected
+    private var generation = 0
+    private var foreground = false
+    private var pending = false
+
+    private val input = InputDispatcher { id, data ->
+        target?.let { device ->
+            if (proxy?.sendReport(device, id, data) != true) {
+                state.value = state.value.copy(status = R.string.failed)
+            }
+        }
+    }
+
+    private fun permitted() = Build.VERSION.SDK_INT < 31 ||
+        app.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED
+
+    private inline fun guarded(block: () -> Unit) {
+        try {
+            if (permitted()) block() else close(R.string.permission)
+        } catch (_: SecurityException) {
+            close(R.string.permission)
+        }
+    }
+
+    fun resume() {
+        foreground = true
+        guarded {
+            when {
+                adapter == null -> close(R.string.unsupported)
+                !adapter.isEnabled -> close(R.string.disabled)
+                listener == null -> register(adapter)
+                state.value.registered -> {
+                    refresh()
+                    if (target == null && !pending && policy.canRetry()) reconnect()
+                }
+            }
+        }
+    }
+
+    fun pause() {
+        foreground = false
+        release()
+    }
+
+    fun refresh() = guarded {
+        if (adapter?.isEnabled != true) {
+            close(if (adapter == null) R.string.unsupported else R.string.disabled)
+        } else if (state.value.registered) {
+            val hosts = adapter.bondedDevices.map { Host(it.address, it.name.orEmpty()) }
+                .sortedBy { it.name }
+            state.value = state.value.copy(hosts = hosts)
+        }
+    }
+
+    private fun status(value: Int) {
+        state.value = state.value.copy(status = value)
+    }
+
+    private fun register(bt: BluetoothAdapter) {
+        val token = ++generation
+        status(R.string.registering)
+        val service = object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, service: BluetoothProfile) {
+                if (token != generation) {
+                    bt.closeProfileProxy(profile, service)
+                    return
+                }
+                val hid = service as BluetoothHidDevice
+                proxy = hid
+                guarded {
+                    val settings = BluetoothHidDeviceAppSdpSettings(
+                        "AirPad", "Mouse and keyboard", "AirPad",
+                        BluetoothHidDevice.SUBCLASS1_COMBO, Hid.descriptor
+                    )
+                    if (!hid.registerApp(settings, null, null, app.mainExecutor, callback(token))) {
+                        close(R.string.failed)
+                    }
+                }
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                if (token == generation) close(R.string.failed)
+            }
+        }
+        listener = service
+        if (!bt.getProfileProxy(app, service, BluetoothProfile.HID_DEVICE)) {
+            close(R.string.unsupported)
+        } else {
+            handler.postDelayed({
+                if (token == generation && !state.value.registered) close(R.string.failed)
+            }, 10000)
+        }
+    }
+
+    private fun callback(token: Int) = object : BluetoothHidDevice.Callback() {
+        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
+            if (token != generation) return
+            if (!registered) {
+                close(R.string.failed)
+                return
+            }
+            state.value = Connection(R.string.ready, registered = true)
+            refresh()
+            reconnect()
+        }
+
+        override fun onConnectionStateChanged(device: BluetoothDevice, newState: Int) {
+            if (token != generation || !state.value.registered) return
+            refresh()
+            if (device.address != selected) {
+                if (newState == BluetoothProfile.STATE_CONNECTED && selected != null) {
+                    guarded { proxy?.disconnect(device) }
+                }
+                return
+            }
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> activate(device)
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    target = null
+                    input.reset()
+                    state.value = state.value.copy(active = null)
+                    if (!pending) retryLater()
+                }
+            }
+        }
+
+        override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
+            if (token != generation || device != target) return
+            guarded {
+                if (type == BluetoothHidDevice.REPORT_TYPE_INPUT && id.toInt() in 1..3) {
+                    proxy?.replyReport(device, type, id, Hid.neutral(id.toInt()))
+                } else {
+                    proxy?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+                }
+            }
+        }
+    }
+
+    private fun activate(device: BluetoothDevice) {
+        if (target == device) return
+        val host = state.value.hosts.find { it.id == device.address } ?: return
+        handler.removeCallbacksAndMessages(null)
+        pending = false
+        policy.resetAttempts()
+        target = device
+        state.value = state.value.copy(status = R.string.connected, active = host)
+        release()
+    }
+
+    fun choose(host: Host) {
+        if (host !in state.value.hosts) return
+        if (host.id == selected && target == null) {
+            if (!pending) {
+                policy.resetAttempts()
+                reconnect()
+            }
+            return
+        }
+        disconnect()
+        policy.select(host.id)
+        prefs.edit { putString("selected", selected) }
+        reconnect()
+    }
+
+    private fun reconnect() {
+        val address = selected ?: return
+        val hid = proxy ?: return
+        if (!foreground || !state.value.registered || target != null || pending) return
+        guarded {
+            val device = adapter?.bondedDevices?.find { it.address == address }
+            if (device == null) {
+                disconnect()
+                return
+            }
+            // A PC may have initiated the link before the user selected it.
+            if (hid.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) {
+                activate(device)
+                return
+            }
+            if (!policy.beginAttempt()) {
+                status(R.string.failed)
+                return
+            }
+            status(if (policy.attempts == 1) R.string.connecting else R.string.retrying)
+            pending = true
+            hid.connect(device)
+            handler.postDelayed({
+                pending = false
+                if (target == null) retryLater()
+            }, 7000)
+        }
+    }
+
+    private fun retryLater() {
+        if (!policy.canRetry() || !foreground) {
+            status(R.string.failed)
+            return
+        }
+        pending = true
+        status(R.string.retrying)
+        handler.postDelayed({
+            pending = false
+            reconnect()
+        }, 1500)
+    }
+
+    fun disconnect() {
+        val previous = selected
+        policy.select(null)
+        prefs.edit { remove("selected") }
+        handler.removeCallbacksAndMessages(null)
+        policy.resetAttempts()
+        pending = false
+        release()
+        target = null
+        if (state.value.registered) state.value = state.value.copy(active = null, status = R.string.ready)
+        guarded {
+            if (previous != null) adapter?.getRemoteDevice(previous)?.let { proxy?.disconnect(it) }
+        }
+    }
+
+    fun pairing() {
+        if (state.value.registered && target == null) {
+            disconnect()
+            status(R.string.pairing)
+        }
+    }
+
+    fun retry() {
+        release()
+        close(R.string.ready)
+        resume()
+    }
+
+    fun move(dx: Float, dy: Float) {
+        if (foreground && target != null) guarded { input.move(dx, dy) }
+    }
+
+    fun click() {
+        if (foreground && target != null) guarded { input.click() }
+    }
+
+    fun letter(key: Char) {
+        if (foreground && target != null) guarded { input.letter(key) }
+    }
+
+    fun release() = guarded { input.release() }
+
+    fun close(reason: Int = R.string.ready) {
+        generation++
+        handler.removeCallbacksAndMessages(null)
+        pending = false
+        policy.resetAttempts()
+        input.reset()
+        target = null
+        listener = null
+        val old = proxy
+        proxy = null
+        state.value = Connection(reason)
+        if (old != null) {
+            try {
+                if (permitted()) old.unregisterApp()
+            } catch (_: SecurityException) {
+                status(R.string.permission)
+            } finally {
+                adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, old)
+            }
+        }
+    }
+}

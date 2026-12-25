@@ -1,0 +1,27 @@
+<resources>
+    <string name="unsupported">Bluetooth HID unavailable on this device</string>
+    <string name="permission">Allow nearby devices to connect</string>
+    <string name="disabled">Turn on Bluetooth in Settings</string>
+    <string name="registering">Registering HID…</string>
+    <string name="ready">Select a paired PC</string>
+    <string name="pairing">Pair from the PC, then select it here</string>
+    <string name="connecting">Connecting…</string>
+    <string name="retrying">Reconnecting…</string>
+    <string name="connected">Connected</string>
+    <string name="failed">Connection failed. Check Bluetooth and retry.</string>
+    <string name="connect">Connection</string>
+    <string name="add">Add</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="retry">Retry</string>
+    <string name="settings">Settings</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="pad">Trackpad</string>
+    <string name="menu">Menu</string>
+    <string name="above">Move up</string>
+    <string name="below">Move down</string>
+    <string name="hint">Slide to move · Tap to click</string>
+    <string name="explain">Allow nearby devices so your PC can connect to AirPad as a mouse and keyboard. To add a PC, allow temporary visibility.</string>
+    <string name="allow">Allow</string>
+    <string name="unknown">Paired device</string>
+
+</resources>
