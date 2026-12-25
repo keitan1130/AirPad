@@ -20,11 +20,10 @@ fun Modifier.trackpad(
         prefs[Option.Slop].toFloat(),
         viewConfiguration.doubleTapTimeoutMillis,
         viewConfiguration.longPressTimeoutMillis,
-        if (prefs.on(Option.Precision)) sensitivity * .5f else sensitivity, zoom, send
+        sensitivity, zoom, send
     ).apply {
         tapTimeoutMs = prefs[Option.Tap]
         scrollStep = prefs[Option.Scroll] * if (prefs.on(Option.Reverse)) -1f else 1f
-        acceleration = prefs.on(Option.Acceleration)
     }
     try {
         awaitEachGesture {

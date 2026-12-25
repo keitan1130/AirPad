@@ -3,7 +3,7 @@ package com.keitan1130.airpad
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import com.keitan1130.airpad.feature.settings.*
@@ -50,7 +50,8 @@ class LayoutTest {
             compose.runOnIdle { wide.value = landscape }
             repeat(2) {
                 Panel.entries.forEach { panel ->
-                    item(panel.title)
+                    val direct = tool(panel.title)
+                    if (direct.isDisplayed()) direct.performClick() else item(panel.title)
                     val keys = compose.onNodeWithTag(panel.name)
                     val split = keys.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                     val track = pad.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -69,6 +70,56 @@ class LayoutTest {
             }
         }
         assertEquals(initial, model.bottomBar.value)
+    }
+
+    @Test fun menuContainsOnlyMissingModes() {
+        val model = RemoteViewModel(compose.activity.application)
+        compose.setContent {
+            AirPadTheme { RemoteScreen(model, Connection(), false, {}, false, {}, {}) }
+        }
+        val names = Panel.entries.map { compose.activity.getString(it.title) }
+        val visible = names.filter { compose.onNodeWithContentDescription(it).isDisplayed() }
+        tool(R.string.menu).performClick()
+        names.forEach { name ->
+            val inMenu = hasContentDescription(name) and hasAnyAncestor(isPopup())
+            compose.onAllNodes(inMenu).assertCountEquals(if (name in visible) 0 else 1)
+        }
+        compose.onNodeWithText("100%").assertIsDisplayed()
+    }
+
+    @Test fun narrowMenuExposesHiddenPanelsWithoutRepeatingKeyboard() {
+        val model = RemoteViewModel(compose.activity.application)
+        compose.setContent {
+            AirPadTheme {
+                Box(Modifier.width(264.dp)) {
+                    RemoteScreen(model, Connection(), false, {}, false, {}, {})
+                }
+            }
+        }
+        val visible = Panel.entries.filter { tool(it.title).isDisplayed() }
+        assertEquals(1, visible.size)
+        val missing = Panel.entries.first { it !in visible }
+        tool(R.string.menu).performClick()
+        Panel.entries.forEach { panel ->
+            val matcher = hasContentDescription(compose.activity.getString(panel.title))
+            compose.onAllNodes(matcher).assertCountEquals(1)
+        }
+        tool(missing.title).performClick()
+        compose.onNodeWithTag(missing.name).assertIsDisplayed()
+    }
+
+    @Test fun speedSliderCoversAllThirtyPositions() {
+        val gain = mutableStateOf(1f)
+        compose.setContent { AirPadTheme { SpeedSlider(gain.value) { gain.value = it } } }
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))
+        slider.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(100f, 10f..300f, 28))
+        for (percent in 10..300 step 10) {
+            slider.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) {
+                it(percent.toFloat())
+            }
+            compose.onNodeWithText("$percent%").assertIsDisplayed()
+            compose.runOnIdle { assertEquals(percent / 100f, gain.value, 0f) }
+        }
     }
 
     @Test fun compactMediaUsesOneRowAndRestoresResize() {

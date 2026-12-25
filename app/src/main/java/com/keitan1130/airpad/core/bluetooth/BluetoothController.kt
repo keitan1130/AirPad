@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.core.content.edit
 import com.keitan1130.airpad.R
 import com.keitan1130.airpad.core.input.PadAction
+import com.keitan1130.airpad.core.input.PadSpeed
 import com.keitan1130.airpad.core.input.KeyStroke
 import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.core.input.MediaKey
@@ -39,7 +40,8 @@ class BluetoothController(private val app: Application) {
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val prefs = app.getSharedPreferences("connection", 0)
     private val handler = Handler(Looper.getMainLooper())
-    private val state = MutableStateFlow(Connection())
+    private val defaultSpeed get() = PadSpeed.normalize(prefs.getFloat("defaultSpeed", 1f))
+    private val state = MutableStateFlow(Connection(sensitivity = defaultSpeed))
     val connection = state.asStateFlow()
     private var proxy: BluetoothHidDevice? = null
     private var listener: BluetoothProfile.ServiceListener? = null
@@ -166,7 +168,7 @@ class BluetoothController(private val app: Application) {
                 close(R.string.failed)
                 return
             }
-            state.value = Connection(R.string.ready, registered = true)
+            state.value = Connection(R.string.ready, registered = true, sensitivity = defaultSpeed)
             refresh()
             reconnect()
         }
@@ -185,7 +187,7 @@ class BluetoothController(private val app: Application) {
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     target = null
                     input.reset()
-                    state.value = state.value.copy(active = null)
+                    state.value = state.value.copy(active = null, sensitivity = defaultSpeed)
                     if (!pending) retryLater()
                 }
             }
@@ -212,7 +214,7 @@ class BluetoothController(private val app: Application) {
         target = device
         state.value = state.value.copy(
             status = R.string.connected, active = host, session = ++nextSession,
-            sensitivity = prefs.getFloat("speed.${host.id}", 1f),
+            sensitivity = PadSpeed.normalize(prefs.getFloat("speed.${host.id}", defaultSpeed)),
             zoom = prefs.getBoolean("zoom.${host.id}", false),
             swipe = SwipeBinding.entries.getOrNull(prefs.getInt("swipe.${host.id}", 0)) ?: SwipeBinding.OFF
         )
@@ -290,7 +292,7 @@ class BluetoothController(private val app: Application) {
         pending = false
         release()
         target = null
-        if (state.value.registered) state.value = state.value.copy(active = null, status = R.string.ready)
+        if (state.value.registered) state.value = state.value.copy(active = null, status = R.string.ready, sensitivity = defaultSpeed)
         guarded {
             if (previous != null) adapter?.getRemoteDevice(previous)?.let { proxy?.disconnect(it) }
         }
@@ -309,15 +311,20 @@ class BluetoothController(private val app: Application) {
         resume()
     }
 
-    fun configurePad(speed: Float, zoom: Boolean, swipe: SwipeBinding = state.value.swipe) {
+    fun setSpeed(hostId: String?, speed: Float) {
+        if (state.value.active?.id != hostId) return
+        val gain = PadSpeed.normalize(speed)
+        prefs.edit { putFloat(if (hostId == null) "defaultSpeed" else "speed.$hostId", gain) }
+        state.value = state.value.copy(sensitivity = gain)
+    }
+
+    fun configureGestures(zoom: Boolean, swipe: SwipeBinding) {
         val host = state.value.active ?: return
-        val gain = speed.coerceIn(.5f, 3f)
         prefs.edit {
-            putFloat("speed.${host.id}", gain)
             putBoolean("zoom.${host.id}", zoom)
             putInt("swipe.${host.id}", swipe.ordinal)
         }
-        state.value = state.value.copy(sensitivity = gain, zoom = zoom, swipe = swipe)
+        state.value = state.value.copy(zoom = zoom, swipe = swipe)
     }
 
     fun pad(session: Long, action: PadAction) {
@@ -346,7 +353,7 @@ class BluetoothController(private val app: Application) {
         listener = null
         val old = proxy
         proxy = null
-        state.value = Connection(reason)
+        state.value = Connection(reason, sensitivity = defaultSpeed)
         if (old != null) {
             try {
                 if (permitted()) old.unregisterApp()

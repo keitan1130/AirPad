@@ -8,7 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import com.keitan1130.airpad.feature.settings.Option
 import com.keitan1130.airpad.feature.settings.SettingsScreen
-import com.keitan1130.airpad.core.input.SwipeBinding
+import com.keitan1130.airpad.core.input.PadSpeed
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.keitan1130.airpad.feature.trackpad.trackpad
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.keitan1130.airpad.feature.trackpad.PadSurface
@@ -123,66 +124,43 @@ fun RemoteScreen(
                     }
                     Box {
                         SymbolButton(R.drawable.ic_more_vert, R.string.menu, Modifier.size(48.dp)) { controller.release(); menu = true }
-                        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(24.dp)) {
-                            Row(Modifier.padding(horizontal = 8.dp)) {
-                                Panel.entries.forEach { item ->
-                                    SymbolButton(item.icon, item.title, Modifier.size(48.dp),
-                                        active = panel == item) { select(item) }
+                        DropdownMenu(menu, { menu = false }, modifier = Modifier.width(268.dp), shape = RoundedCornerShape(24.dp)) {
+                            val overflow = Panel.entries.filterNot { it in items }
+                            if (overflow.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    overflow.forEach { item ->
+                                        SymbolButton(item.icon, item.title, Modifier.size(48.dp),
+                                            active = panel == item) { select(item) }
+                                    }
                                 }
+                                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                             }
-                            HorizontalDivider(Modifier.padding(8.dp))
-                            Row(Modifier.padding(horizontal = 8.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly) {
                                 SymbolButton(R.drawable.ic_settings, R.string.settings, Modifier.size(48.dp)) {
                                     menu = false
                                     settings = true
                                 }
-                                listOf(R.drawable.ic_screen_rotation, R.drawable.ic_screen_lock_portrait,
-                                    R.drawable.ic_screen_lock_landscape).forEachIndexed { index, icon ->
-                                    SymbolButton(icon, Option.Orientation.choices[index], Modifier.size(48.dp),
-                                        active = orientation == index) { menu = false; rotate(index) }
-                                }
-                            }
-                            Row(Modifier.padding(horizontal = 8.dp)) {
+                                val toLandscape = orientation == 1 || (orientation == 0 && portrait)
+                                val next = if (toLandscape) 2 else 1
+                                SymbolButton(
+                                    if (toLandscape) R.drawable.ic_screen_lock_landscape else R.drawable.ic_screen_lock_portrait,
+                                    Option.Orientation.choices[next], Modifier.size(48.dp)
+                                ) { menu = false; rotate(next) }
                                 SymbolButton(
                                     if (bottom) R.drawable.ic_keyboard_double_arrow_up else R.drawable.ic_keyboard_double_arrow_down,
                                     if (bottom) R.string.above else R.string.below, Modifier.size(48.dp)
                                 ) { model.moveBar(); menu = false }
                                 if (connection.active != null) {
-                                    Spacer(Modifier.width(6.dp))
                                     SymbolButton(R.drawable.ic_lock, R.string.lock, Modifier.size(48.dp)) {
                                         menu = false; locked = true
                                     }
-                                    SymbolButton(R.drawable.ic_pinch, R.string.zoom, Modifier.size(48.dp),
-                                        active = connection.zoom) {
-                                        controller.configurePad(connection.sensitivity, !connection.zoom)
-                                    }
-                                    val binding = when (connection.swipe) {
-                                        SwipeBinding.OFF -> R.string.off
-                                        SwipeBinding.HISTORY -> R.string.history
-                                        SwipeBinding.TABS -> R.string.tabs
-                                    }
-                                    SymbolButton(R.drawable.ic_swipe, R.string.three_fingers, Modifier.size(48.dp),
-                                        active = connection.swipe != SwipeBinding.OFF,
-                                        detail = stringResource(binding)) {
-                                        val options = SwipeBinding.entries
-                                        controller.configurePad(connection.sensitivity, connection.zoom,
-                                            options[(connection.swipe.ordinal + 1) % options.size])
-                                    }
                                 }
                             }
-                            if (connection.active != null) {
-                                var gain by remember(connection.active) { mutableFloatStateOf(connection.sensitivity) }
-                                Row(Modifier.width(256.dp).padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_speed),
-                                        stringResource(R.string.speed, (gain * 100).roundToInt()))
-                                    Slider(
-                                        value = gain, onValueChange = { gain = it },
-                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                                        valueRange = .5f..3f, steps = 24,
-                                        onValueChangeFinished = { controller.configurePad(gain, connection.zoom) }
-                                    )
-                                    Text("${(gain * 100).roundToInt()}%")
+                            key(connection.active?.id) {
+                                SpeedSlider(connection.sensitivity) {
+                                    controller.setSpeed(connection.active?.id, it)
                                 }
                             }
                         }
@@ -283,5 +261,23 @@ fun RemoteScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SpeedSlider(speed: Float, onChange: (Float) -> Unit) {
+    val percent = PadSpeed.percent(speed)
+    val label = stringResource(R.string.speed, percent)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_speed), null)
+        Slider(
+            value = percent.toFloat(),
+            onValueChange = { onChange(PadSpeed.normalize(it / 100f)) },
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                .semantics { contentDescription = label },
+            valueRange = 10f..300f,
+            steps = 28
+        )
+        Text("$percent%", maxLines = 1)
     }
 }

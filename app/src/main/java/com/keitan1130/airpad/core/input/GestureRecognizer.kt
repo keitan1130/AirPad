@@ -29,7 +29,6 @@ class GestureRecognizer(
 
     var tapTimeoutMs = 250
     var scrollStep = 12f
-    var acceleration = false
     private var mode = Mode.TAP
     private var count = 0
     private var peak = 0
@@ -106,7 +105,7 @@ class GestureRecognizer(
         previousY = y
         when (mode) {
             Mode.MOVE, Mode.DRAG -> {
-                val gain = 2f * sensitivity * if (acceleration) 1f + (hypot(dx, dy) / 16f).coerceAtMost(1f) else 1f
+                val gain = 2f * sensitivity
                 if (dx != 0f || dy != 0f) emit(PadAction.Move(dx * gain, dy * gain))
             }
             Mode.SCROLL -> {

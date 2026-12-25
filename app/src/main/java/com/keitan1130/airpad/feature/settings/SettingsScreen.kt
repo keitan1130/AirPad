@@ -12,10 +12,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.keitan1130.airpad.R
+import com.keitan1130.airpad.core.input.SwipeBinding
 import com.keitan1130.airpad.core.bluetooth.Connection
 import com.keitan1130.airpad.feature.remote.*
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +88,40 @@ fun SettingsScreen(model: RemoteViewModel, connection: Connection, close: () -> 
                         Setting(option, prefs[option]) { model.update(option, it) }
                         when (option) {
                             Option.Bar -> ToolbarOrder(prefs, model::applyPreferences)
-                            Option.Scroll -> PracticePad(prefs, connection)
+                            Option.Scroll -> {
+                                if (connection.active != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(painterResource(R.drawable.ic_pinch), null)
+                                        Text(stringResource(R.string.zoom), Modifier.weight(1f).padding(horizontal = 8.dp))
+                                        Switch(connection.zoom, onCheckedChange = {
+                                            model.controller.configureGestures(it, connection.swipe)
+                                        })
+                                    }
+                                    val names = listOf(R.string.off, R.string.history, R.string.tabs)
+                                    var expanded by remember { mutableStateOf(false) }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(painterResource(R.drawable.ic_swipe), null)
+                                        Text(stringResource(R.string.three_fingers), Modifier.weight(1f).padding(horizontal = 8.dp))
+                                        Box {
+                                            TextButton(onClick = { expanded = true }) {
+                                                Text(stringResource(names[connection.swipe.ordinal]))
+                                            }
+                                            DropdownMenu(expanded, { expanded = false }) {
+                                                SwipeBinding.entries.forEach { binding ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(names[binding.ordinal])) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            model.controller.configureGestures(connection.zoom, binding)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                PracticePad(prefs, connection)
+                            }
                             Option.Reconnect -> connection.active?.let { host ->
                                 HostEditor(host) { name, favorite -> model.controller.rename(host, name, favorite) }
                             }

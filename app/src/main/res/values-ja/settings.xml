@@ -41,8 +41,6 @@
     <string name="pref_dots">パッドのドット</string>
     <string name="pref_touch">接触位置を表示</string>
     <string name="pref_reverse">スクロール反転</string>
-    <string name="pref_precision">精密操作（速度を半分に）</string>
-    <string name="pref_acceleration">ポインター加速</string>
     <string name="pref_slop">タップの許容移動量（dp）</string>
     <string name="pref_tap">タップ判定時間（ms）</string>
     <string name="pref_scroll">スクロール1段の距離（dp）</string>

@@ -23,8 +23,6 @@ enum class Option(
     Dots(R.string.pref_dots, 1),
     Touch(R.string.pref_touch, 0),
     Reverse(R.string.pref_reverse, 0),
-    Precision(R.string.pref_precision, 0),
-    Acceleration(R.string.pref_acceleration, 0),
     Slop(R.string.pref_slop, 4, 1, 10, 1),
     Tap(R.string.pref_tap, 250, 100, 500, 25),
     Scroll(R.string.pref_scroll, 12, 4, 32, 1),
